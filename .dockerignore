@@ -1,0 +1,17 @@
+# Only requirements.txt and app/ go into the image. Everything else stays out.
+.git
+.venv
+.env
+ai
+data
+docs
+eval
+fixtures
+pack
+scripts
+tests
+**/__pycache__
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
