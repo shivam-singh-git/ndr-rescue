@@ -14,7 +14,7 @@ TEMPLATES = {
     "open_address_issue": {
         "en": "Hi {name}, this is Dellivery for {brand}. We could not find your address to deliver your {item}. Can you send the house or flat number, a landmark and the pincode?",
         "hinglish": "Namaste {name}, {brand} ki taraf se Dellivery. Aapka {item} dene ke liye address nahi mila. Kya aap ghar ya flat number, landmark aur pincode bhej sakte hain?",
-        "hi": "नमस्ते {name}, {brand} की ओर से Dellivery। आपका {item} देने के लिए पता नहीं मिल पाया। क्या आप घर या फ़्लैट नंबर, पास की पहचान और पिनकोड भेज सकते हैं?",
+        "hi": "नमस्ते {name}, {brand} की ओर से Dellivery। आपका {item} देने के लिए पता नहीं मिल पाया। क्या आप घर या फ़्लैट नंबर, पास का लैंडमार्क और पिनकोड भेज सकते हैं?",
         "ta": "வணக்கம் {name}, {brand} சார்பாக Dellivery. உங்கள் {item} கொடுக்க முகவரியைக் கண்டுபிடிக்க முடியவில்லை. வீட்டு எண், அருகிலுள்ள அடையாளம், பின்கோடு அனுப்ப முடியுமா?",
     },
     "open_future_delivery": {
@@ -122,38 +122,38 @@ TEMPLATES = {
     "ask_address": {
         "en": "Please send the house or flat number, street, landmark and pincode in one message.",
         "hinglish": "Ghar ya flat number, gali, landmark aur pincode ek hi message mein bhejein.",
-        "hi": "कृपया घर या फ़्लैट नंबर, गली, पास की पहचान और पिनकोड एक ही संदेश में भेजें।",
+        "hi": "कृपया घर या फ़्लैट नंबर, गली, पास का लैंडमार्क और पिनकोड एक ही संदेश में भेजें।",
         "ta": "வீட்டு எண், தெரு, அருகிலுள்ள அடையாளம், பின்கோடு ஆகியவற்றை ஒரே செய்தியில் அனுப்பவும்.",
     },
     "ask_landmark": {
         "en": "Please send a nearby landmark, like: near City Mall",
         "hinglish": "Paas ka koi landmark bhejein, jaise: City Mall ke paas",
-        "hi": "पास की कोई पहचान भेजें, जैसे: City Mall के पास",
+        "hi": "पास का कोई लैंडमार्क भेजें, जैसे: City Mall के पास",
         "ta": "அருகிலுள்ள ஒரு அடையாளத்தை அனுப்பவும். உதாரணம்: City Mall அருகில்",
     },
     "ask_pincode": {
         "en": "Please send your 6-digit pincode.",
         "hinglish": "Apna 6 digit ka pincode bhejein.",
         "hi": "कृपया अपना 6 अंकों का पिनकोड भेजें।",
-        "ta": "உங்கள் 6 இலக்க பின்கோடை அனுப்பவும்.",
+        "ta": "உங்கள் 6 இலக்க பின்கோடு எண்ணை அனுப்பவும்.",
     },
     "date_alternative": {
-        "en": "That time is not possible. The nearest we can do is {day} in the {slot}. Is that fine? Please reply YES or NO.",
-        "hinglish": "Us time par delivery nahi ho sakti. Sabse pehle {day} ko {slot} ke time aa sakte hain. Theek hai? HAAN ya NAHI likhein.",
-        "hi": "उस समय डिलीवरी नहीं हो सकती। सबसे नज़दीक {day} को {slot} के समय आ सकते हैं। ठीक है? कृपया हाँ या नहीं लिखें।",
-        "ta": "அந்த நேரத்தில் வழங்க முடியாது. அடுத்து வரக்கூடிய நேரம் {day}, {slot}. சரியா? ஆம் அல்லது இல்லை என்று பதிலளிக்கவும்.",
+        "en": "That time is not possible. The nearest day we can deliver is {day}, in the {slot}. Is that fine? Please reply YES or NO.",
+        "hinglish": "Us time par delivery nahi ho sakti. Sabse nazdeeki din jab hum delivery kar sakte hain: {day}, {slot} ke time. Theek hai? HAAN ya NAHI likhein.",
+        "hi": "उस समय डिलीवरी नहीं हो सकती। सबसे नज़दीकी दिन जब हम डिलीवरी कर सकते हैं: {day}, {slot} के समय। ठीक है? कृपया हाँ या नहीं लिखें।",
+        "ta": "அந்த நேரத்தில் வழங்க முடியாது. நாங்கள் வழங்கக்கூடிய மிக அருகிலுள்ள நாள் {day}, {slot} நேரம். சரியா? ஆம் அல்லது இல்லை என்று பதிலளிக்கவும்.",
     },
     "pincode_invalid": {
         "en": "{pincode} is not a 6-digit pincode. Please send the correct one.",
         "hinglish": "{pincode} 6 digit ka pincode nahi hai. Sahi pincode bhejein.",
         "hi": "{pincode} 6 अंकों का पिनकोड नहीं है। कृपया सही पिनकोड भेजें।",
-        "ta": "{pincode} என்பது 6 இலக்க பின்கோடு அல்ல. சரியான பின்கோடை அனுப்பவும்.",
+        "ta": "{pincode} என்பது 6 இலக்க பின்கோடு அல்ல. சரியான பின்கோடு எண்ணை அனுப்பவும்.",
     },
     "pincode_not_serviceable": {
         "en": "Sorry, we do not deliver to pincode {pincode}. Please send another pincode.",
         "hinglish": "Maaf kijiye, pincode {pincode} par hum delivery nahi karte. Koi aur pincode bhejein.",
         "hi": "माफ़ कीजिए, पिनकोड {pincode} पर हम डिलीवरी नहीं करते। कोई और पिनकोड भेजें।",
-        "ta": "மன்னிக்கவும், {pincode} பின்கோடுக்கு நாங்கள் வழங்குவதில்லை. வேறு பின்கோடை அனுப்பவும்.",
+        "ta": "மன்னிக்கவும், {pincode} பின்கோடு எண்ணுக்கு நாங்கள் வழங்குவதில்லை. வேறு பின்கோடு எண்ணை அனுப்பவும்.",
     },
     "ask_again": {
         "en": "No problem. Please tell us what you would like instead.",
@@ -190,6 +190,12 @@ TEMPLATES = {
         "hinglish": "Theek hai. Is order ke baare mein ab koi message nahi aayega.",
         "hi": "ठीक है। इस ऑर्डर के बारे में अब कोई संदेश नहीं आएगा।",
         "ta": "சரி. இந்த ஆர்டர் பற்றி இனி எந்தச் செய்தியும் வராது.",
+    },
+    "stop_hint": {
+        "en": "If you want no more messages from us about this order, reply STOP. Otherwise tell us a day and a time for the delivery.",
+        "hinglish": "Agar is order ke baare mein aur message nahi chahiye, to STOP likhein. Nahi to delivery ke liye din aur time batayein.",
+        "hi": "अगर इस ऑर्डर के बारे में और संदेश नहीं चाहिए, तो STOP लिखें। नहीं तो डिलीवरी के लिए दिन और समय बताएँ।",
+        "ta": "இந்த ஆர்டர் பற்றி இனி எங்கள் செய்திகள் வேண்டாம் என்றால், STOP என்று பதிலளிக்கவும். இல்லையெனில், டெலிவரிக்கு ஒரு நாளும் நேரமும் சொல்லுங்கள்.",
     },
     "reminder": {
         "en": "Hi {name}, just a reminder about your {brand} delivery. Please reply so that we can help.",
@@ -291,7 +297,11 @@ def render(key, language, **values):
     # The TMS may have no amount, and the customer must never read "None".
     if key in AMOUNT_KEYS and "amount" in values and values["amount"] is None:
         key = key + "_no_amount"
-    return TEMPLATES[key][_known(language)].format(**values)
+    template = TEMPLATES[key][_known(language)]
+    # An NDR may have no name, and "Hi , this is" must never be sent.
+    if "name" in values and not values["name"]:
+        template = template.replace(" {name}", "")
+    return template.format(**values)
 
 
 def day_text(day, language):

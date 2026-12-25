@@ -251,8 +251,93 @@ class SchedulerTest(WebTestCase):
         """AWB1 already has a conversation, and a second poll finds nothing new."""
         first = self.client.post("/internal/poll", headers=TOKEN_HEADER).get_json()
         second = self.client.post("/internal/poll", headers=TOKEN_HEADER).get_json()
-        self.assertEqual(first, {"seen": 2, "started": 1, "page": 1})
-        self.assertEqual(second, {"seen": 2, "started": 0, "page": 1})
+        self.assertEqual(first, {"seen": 2, "started": 1, "skipped": 0, "page": 1})
+        self.assertEqual(second, {"seen": 2, "started": 0, "skipped": 0, "page": 1})
+
+    def test_health_without_the_z(self):
+        """Cloud Run keeps some paths that end in z."""
+        self.assertEqual(self.client.get("/health").get_json(), {"ok": True})
+
+
+class HardeningWebTest(WebTestCase):
+    """Cookies, refusals of the TMS, slashes, the fail safe and the retry route."""
+
+    def message_path(self):
+        """Return the message hook of the conversation."""
+        return "/api/eval/conversations/%s/messages" % self.conversation_id
+
+    def login_cookie(self, **changes):
+        """Log in to a fresh app and return the cookie header."""
+        response = self.make_client(**changes).post("/api/console/login", json={"password": "desk-password"})
+        return response.headers.get("Set-Cookie", "")
+
+    def test_session_cookie_flags(self):
+        """Secure only when asked for, the other two always."""
+        secure, plain = self.login_cookie(cookie_secure=True), self.login_cookie()
+        self.assertIn("Secure", secure)
+        self.assertNotIn("Secure", plain)
+        for cookie in (secure, plain):
+            self.assertIn("HttpOnly", cookie)
+            self.assertIn("SameSite=Lax", cookie)
+
+    def test_refusals_of_the_test_ndr(self):
+        """A bad demo key is not a 401, and bad input is a 400."""
+        body = {"reason_code": "ADDRESS_ISSUE", "language": "en", "customer_name": "New Person"}
+        client = self.make_client(demo_tms_api_key="wrong-key")
+        self.log_in(client)
+        self.assert_error(client.post("/api/console/test-ndr", json=body), 502, "DEMO_KEY_REFUSED")
+        self.log_in()
+        self.tms.fail_next(1, status=422)
+        self.assert_error(self.client.post("/api/console/test-ndr", json=body), 400, "BAD_REQUEST")
+
+    def test_slash_at_the_end(self):
+        """The hooks answer, and the login is still open."""
+        response = self.client.post(self.message_path() + "/", json={"text": "tomorrow"})
+        self.assertEqual(response.status_code, 200)
+        login = self.client.post("/api/console/login/", json={"password": "desk-password"})
+        self.assertEqual(login.status_code, 200)
+
+    def test_body_without_a_content_type(self):
+        """The text is read all the same."""
+        response = self.client.post(self.message_path(), data='{"text": "tomorrow"}')
+        self.assertEqual(len(response.get_json()["messages"]), 1)
+
+    def test_a_bug_while_answering_goes_to_the_desk(self):
+        """Both message routes answer 200 and log only the type."""
+        with mock.patch.object(self.agent, "_answer", side_effect=KeyError("private words")):
+            with self.assertLogs("web", "ERROR") as logs:
+                first = self.client.post(self.message_path(), json={"text": "hi"})
+            second = self.client.post("/api/chat/%s/messages" % self.conversation_id, json={"text": "hi"})
+        self.assertEqual((first.status_code, len(first.get_json()["messages"])), (200, 1))
+        self.assertEqual((second.status_code, second.get_json()["messages"]), (200, []))
+        self.assertNotIn("private words", " ".join(logs.output))
+        self.assertEqual(self.agent.conversation(self.conversation_id)["state"], "needs_human")
+
+    def test_retry_route(self):
+        """It answers the state, and 404 for an unknown id."""
+        self.log_in()
+        path = "/api/console/conversations/%s/retry"
+        self.assertEqual(self.client.post(path % self.conversation_id).get_json(), {"state": "open"})
+        self.assert_error(self.client.post(path % UNKNOWN), 404, "CONVERSATION_NOT_FOUND")
+
+
+class MainTest(unittest.TestCase):
+    """The app built from environment variables."""
+
+    def test_values_from_the_environment_are_stripped(self):
+        """A secret store often adds a line break."""
+        environment = {
+            "DATABASE_URL": "sqlite:///:memory:\n", "CONSOLE_PASSWORD": "desk-password\n", "SECRET_KEY": "secret\n",
+            "INTERNAL_TOKEN": "scheduler-token \n", "COOKIE_SECURE": "1\n",
+        }
+        # Importing app.main builds an app from the environment of the process, so it needs these too.
+        with mock.patch.dict("os.environ", environment, clear=True):
+            from app.main import build_app
+            client = build_app(environment).test_client()
+        login = client.post("/api/console/login", json={"password": "desk-password"})
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("Secure", login.headers["Set-Cookie"])
+        self.assertEqual(client.post("/internal/tick", headers=TOKEN_HEADER).status_code, 200)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,187 @@
+message failed with RuntimeError
+skipped NDR NDRE00001: ValueError
+ok   app/agent.py has at most 720 lines
+ok   app/understand.py has at most 440 lines
+ok   app/replies.py has at most 340 lines
+ok   app/db.py has at most 270 lines
+ok   app/pii.py has at most 80 lines
+ok   app/poller.py has at most 70 lines
+ok   app/web.py has at most 350 lines
+ok   app/main.py has at most 120 lines
+ok   understand: yes for 'yes 👍'
+ok   understand: yes for 'ok 👍'
+ok   understand: yes for '👍'
+ok   understand: yes for '✅'
+ok   understand: yes for 'ok done 👍🏽'
+ok   understand: yes for 'yes go ahead'
+ok   understand: yes for 'haan bhai'
+ok   understand: yes for 'ok sir'
+ok   understand: yes for 'yes that is correct'
+ok   understand: yes for 'yes it is'
+ok   understand: yes for 'bilkul sahi'
+ok   understand: yes for 'हाँ जी बिल्कुल'
+ok   understand: yes for 'Yes, correct'
+ok   understand: yes for 'Haan sahi hai'
+ok   understand: yes for 'हाँ, सही है'
+ok   understand: yes for 'ஆம், சரி'
+ok   understand: yes for 'thank you'
+ok   understand: yes for 'ha'
+ok   understand: yes for 'haan haan'
+ok   understand: yes for 'fine'
+ok   understand: no for 'no thanks'
+ok   understand: no for 'ji nahi'
+ok   understand: no for 'nahi bhai'
+ok   understand: no for 'galat hai'
+ok   understand: no for 'not correct'
+ok   understand: no for 'that is wrong'
+ok   understand: no for 'गलत है'
+ok   understand: no for 'sahi nahi hai'
+ok   understand: no for 'सही नहीं है'
+ok   understand: no for '👎'
+ok   understand: no for '❌'
+ok   understand: no for 'No'
+ok   understand: no for 'नहीं'
+ok   understand: no for 'இல்லை'
+ok   understand: neither yes nor no for 'do you confirm?'
+ok   understand: neither yes nor no for 'correct?'
+ok   understand: neither yes nor no for 'ok?'
+ok   understand: neither yes nor no for 'sahi hai?'
+ok   understand: neither yes nor no for 'ha ha'
+ok   understand: neither yes nor no for 'haha'
+ok   understand: neither yes nor no for 'do you confirm'
+ok   understand: opt_out for 'please stop 🙏'
+ok   understand: opt_out for 'stop sending me this'
+ok   understand: opt_out for 'stop contacting me'
+ok   understand: opt_out for 'stop calling me'
+ok   understand: opt_out for 'do not text me'
+ok   understand: opt_out for 'message mat bhejiye'
+ok   understand: opt_out for 'mujhe message mat karo'
+ok   understand: opt_out for 'संदेश मत भेजो'
+ok   understand: opt_out for 'मैसेज मत भेजिए'
+ok   understand: opt_out for 'मैसेज बंद करो'
+ok   understand: opt_out for 'स्टॉप'
+ok   understand: opt_out for 'செய்தி அனுப்ப வேண்டாம்'
+ok   understand: opt_out for 'மெசேஜ் அனுப்பாதீர்கள்'
+ok   understand: opt_out for 'மெசேஜ் அனுப்ப வேண்டாம்'
+ok   understand: opt_out for 'You are useless, stop messaging me'
+ok   understand: opt_out for 'STOP'
+ok   understand: opt_out for 'Please stop'
+ok   understand: opt_out for 'stop bhejna band karo'
+ok   understand: opt_out for 'unsubscribe'
+ok   understand: opt_out for 'ok stop'
+ok   understand: opt_out for 'stop karo'
+ok   understand: opt_out for 'bas stop kar do'
+ok   understand: still abusive for 'You people are useless idiots, stop wasting '
+ok   understand: still abusive for 'तुम लोग बेकार हो, परेशान मत करो।'
+ok   understand: still abusive for 'Pagal ho kya, baar baar message kyun'
+ok   understand: still prepaid for 'message me the payment link'
+ok   understand: still reattempt for 'Please come tomorrow evening'
+ok   understand: still address for 'Flat 6, PM Road, Sector 5, 560038'
+ok   understand: still address for 'pincode 56003'
+ok   understand: still address for '560038'
+ok   understand: not an opt_out: 'do not cancel, come tomorrow'
+ok   understand: not an opt_out: 'cancel mat karo'
+ok   understand: every weekday name we write in en is understood
+ok   understand: every weekday name we write in hinglish is understood
+ok   understand: every weekday name we write in hi is understood
+ok   understand: every weekday name we write in ta is understood
+ok   understand: 'Somvaar ko aana'
+ok   understand: 'shaniwar shaam'
+ok   understand: 'itwaar'
+ok   understand: 'வியாழக்கிழமை மாலை'
+ok   understand: 'ஞாயிற்றுக்கிழமை'
+ok   understand: 'திங்கட்கிழமை காலை'
+ok   understand: 'कल शाम को आना'
+ok   understand: 'आज रात'
+ok   understand: '28/12 evening'
+ok   understand: 'come on 28-12'
+ok   understand: '28.12.2026 morning'
+ok   understand: 'come at 10 am'
+ok   understand: 'tomorrow 6 pm'
+ok   understand: 'kal 2:30 pm'
+ok   understand: 'aaj 18:00 ke baad'
+ok   understand: 'tomorrow 11:30am'
+ok   understand: 'tomorrow 12 pm'
+ok   understand: 'tomorrow 5 p.m.'
+ok   understand: no day, slot or address in 'निकल गया क्या'
+ok   understand: no day, slot or address in 'गुजरात से हूँ'
+ok   understand: no day, slot or address in '6 baje aana'
+ok   understand: no day, slot or address in '13/13'
+ok   understand: no day, slot or address in 'where is my order 1234567'
+ok   understand: a short pincode keeps its digits
+ok   agent: a question does not confirm a return
+ok   agent: a plain yes after the question confirms it
+ok   agent: laughter does not confirm a return
+ok   agent: a yes with a thumbs up books
+ok   agent: a new weekday replaces the proposed day
+ok   agent: the corrected day is booked
+ok   hand back: a booked conversation is resolved again
+ok   hand back: no reminder afterwards and the delivery stays rescued
+ok   hand back: a conversation closed after abuse stays closed
+ok   hand back: an open conversation is open again
+ok   stop: after a crash in the middle, tick tells the TMS and silences the conversation
+ok   stop: no message after that
+ok   stop: an opt-out that the TMS refused is not sent again by tick
+ok   stop: the same phone written with +91 starts silent
+ok   stop: a STOP in a silent conversation reaches the TMS and gets no reply
+ok   stop: NDRs from the sandbox test endpoint share a phone, so a STOP on one does not silence the next
+ok   stop: a STOP in one tenant does not silence the same phone in another tenant
+ok   pii: the phone hash differs per tenant
+ok   start: a conversation that lost its opener gets it on the next start
+ok   start: and only once
+ok   start: the id is c and 16 hex digits
+ok   start: an NDR with gaps (language en) gets a clean opener
+ok   start: an NDR with gaps (language hi) gets a clean opener
+ok   start: an NDR with gaps (language ta) gets a clean opener
+ok   start: an NDR with gaps (language None) gets a clean opener
+ok   start: the reminder without a name is clean too
+ok   start: a STOP from one customer without a phone does not silence another one
+ok   llm: asked once when the rules have the day but no slot
+ok   llm: its slot is booked with the day of the rules
+ok   llm: never replaces the day that the rules found
+ok   llm: another intent from the LLM does not overrule a re-attempt of the rules (day kept, default slot)
+ok   llm: not asked when the rules have day and slot
+ok   llm: the prompt explains clock times and after-work wording
+ok   proposal: a day without a slot gets a full proposal with the default slot
+ok   proposal: a yes books it
+ok   proposal: a slot without a day proposes today when that slot is still open
+ok   proposal: the customer can still change the default slot
+ok   proposal: nothing is booked without the yes
+ok   start: the time of the failed attempt is stored
+ok   llm: the day and slot of the rules win over the LLM's
+ok   llm: a yes from the LLM does not confirm when the rules saw a conflict
+ok   llm: never asked in an ADDRESS_ISSUE conversation
+ok   language: an ok does not switch a Tamil conversation to English
+ok   retry: a write that keeps failing goes to the desk
+ok   retry: retry_write books it with the same key
+ok   retry: the console route does the same
+ok   retry: an unknown id is 404
+ok   tick: a fresh unfinished write is left alone for two minutes
+ok   tick: after that it finishes the write with the stored key
+ok   hooks: the start hook also answers with a slash at the end
+ok   hooks: a JSON body without a Content-Type header is read
+ok   hooks: an internal error hands the conversation to the desk and still answers 200
+ok   replay: all 300 sample chats run without an exception
+ok   replay: no name and no long number reaches the LLM
+ok   replay: no address line, landmark or pincode of the samples reaches the LLM
+ok   replay: no LLM call comes from an ADDRESS_ISSUE conversation
+note: 18 of the sample messages went to the (fake) LLM
+ok   pii: one phone number gives one hash, however it is written
+ok   pii: log_id is the first 8 hex digits of the SHA-256 of the id
+ok   logs: the conversation id is in no log line
+ok   replies: Hindi says पास का लैंडमार्क
+ok   replies: Tamil does not inflect பின்கோடு
+ok   agent.py: a space after the comma in the call with **replies
+ok   web: GET /health answers like /healthz
+ok   web: with cookie_secure the session cookie is Secure, HttpOnly and SameSite=Lax
+ok   web: without cookie_secure the cookie is not Secure, but still HttpOnly and SameSite=Lax
+ok   web: a refused demo key on test-ndr is 502 DEMO_KEY_REFUSED, not 401
+ok   poller: one bad NDR is skipped and the others still start
+ok   poller: a clean poll reports skipped 0 and picks up the one that failed
+ok   main: values from the environment are stripped, and COOKIE_SECURE=1 works
+ok   .env.example lists COOKIE_SECURE
+ok   ai/p4/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+ok   unit tests: at least 200 tests in total
+
+CHECK: PASS

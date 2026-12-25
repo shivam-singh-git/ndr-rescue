@@ -39,6 +39,20 @@ class RepliesTest(unittest.TestCase):
         for language in replies.LANGUAGES:
             self.assertNotIn("None", replies.render("confirm_prepaid", language, amount=None))
 
+    def test_no_name(self):
+        """The greeting closes up when there is no name."""
+        for language in replies.LANGUAGES:
+            text = replies.render("reminder", language, name="", brand="Plum")
+            self.assertNotIn(" ,", text)
+            self.assertNotIn("  ", text)
+
+    def test_changed_wording(self):
+        """Plain landmark, uninflected pincode and the nearest day."""
+        joined = "\n".join(text for texts in replies.TEMPLATES.values() for text in texts.values())
+        self.assertNotIn("पास की पहचान", joined)
+        self.assertNotIn("பின்கோடை", joined)
+        self.assertIn("nearest day we can deliver", replies.TEMPLATES["date_alternative"]["en"])
+
     def test_day_and_slot_text(self):
         """Names follow the language."""
         saturday = datetime.date(2026, 12, 26)

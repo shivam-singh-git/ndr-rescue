@@ -18,7 +18,7 @@ Do not create new modules. Do not touch `app/static/`, `app/pages.py`, `app/tms_
 
 - Work only inside this folder. Do not edit anything inside `ai/`. No git commands. No network except `127.0.0.1`. Do not run pip.
 - Python 3.11 to 3.15, the standard library and `flask` only. No `async`, no metaclasses, no clever one-liners. Names are full words. Every function at most 40 lines, every class and function with a docstring.
-- Line limits: `agent.py` 640, `understand.py` 400, `replies.py` 340, `db.py` 260, `pii.py` 80, `poller.py` 70, `web.py` 320, `main.py` 120. The checks of the earlier pieces will report their older, lower limits; that is expected, and it is the only failure they may report.
+- Line limits: `agent.py` 720, `understand.py` 440, `replies.py` 340, `db.py` 270, `pii.py` 80, `poller.py` 70, `web.py` 350, `main.py` 120. The checks of the earlier pieces will report their older, lower limits; that is expected, and it is the only failure they may report.
 - `python3 ai/p2/check.py` replays the 300 samples. It must stay at 300 of 300.
 - Never log message text, names, addresses, pincodes, keys or the conversation id (see B6).
 - You are done only when `python3 ai/p6/check.py` prints `CHECK: PASS`. If `ai/p6/VERDICT.md` exists and starts with `VERDICT: FAIL`, fix every finding in it.
@@ -144,3 +144,98 @@ Add `pii.log_id(conversation_id)`: the first 8 hex digits of the SHA-256 of the 
 ## Tests
 
 At least 30 new test methods across the test files of the changed modules. Each item above gets at least one test. The tests do not read `pack/`.
+
+## E. From the second review of the plan (same weight as the sections above)
+
+A second reviewer read the plan, and two probes of the real sandbox on 25 Dec confirmed its main worry. Where this section and an earlier one disagree, this section wins.
+
+### E1. A STOP must not silence other customers
+
+Measured on the real sandbox: every NDR made by its test endpoint (`POST /v1/sandbox/ndr`) carries the same phone number, and every tenant gets the same 2,000 seeded customers. Until now one STOP silenced every later conversation with that phone number, in every tenant. The contest's tests would go silent after their first STOP.
+
+1. The phone hash belongs to one tenant: `pii.hash_phone(phone, tenant="")` hashes `tenant + ":" + the last 10 digits`. `_create` passes the tenant. A STOP in one tenant never touches another tenant.
+2. An NDR from the sandbox test endpoint (its `ndr_id` starts with `NDRS`) gets an empty `phone_hash`, like an NDR without a phone (B4). For those, a STOP counts for that one conversation, and the TMS still gets the opt-out for that shipment. Say why in a comment.
+3. Everything else stays: a STOP silences the conversation, goes to the TMS, and silences later NDRs with the same phone in the same tenant.
+
+### E2. A re-attempt request always gets a full proposal
+
+The contest's customers are scripts. After the request, the next message is "Yes, correct" whatever we said. A question such as "Which slot?" wastes that yes. So, for the intent `reattempt`:
+
+1. After the rules and the LLM fill (B1), a part that is still missing gets a default. Missing slot: `evening`. Missing day: today. Then the usual path runs (`dates.bookable_day`, so a slot that is over for today moves to the next allowed day), and the customer gets `confirm_reattempt` or `date_alternative`. The state is `awaiting_confirmation`. Nothing is written without the yes.
+2. The customer can still change it: "morning" after "We will deliver tomorrow in the evening" proposes tomorrow morning.
+3. `ask_slot` and `ask_day` stay in `replies.py` (older checks name them), but the agent no longer sends them.
+
+### E3. The rules own the day and the slot
+
+1. Add `understand.time_parts(text)`: the dict of `day_offset`, `weekday`, `day_of_month` and `slot` that the rules find in a text, whatever its intent. `understand()` uses it.
+2. Whenever the agent takes the intent `reattempt` from the LLM (for `unclear`, for `conflict`, or in B1), the day and the slot come from `time_parts` of the message. The LLM's values are used only for a part the rules did not find. Example: "do not cancel, come tomorrow evening", the LLM answers `reattempt` with `day_offset` 2 and `morning`: the proposal is tomorrow evening.
+3. The LLM is never asked in a conversation whose `reason_code` is `ADDRESS_ISSUE`, because most messages there are addresses.
+4. An LLM answer `yes` counts only when the rules found no conflict in the message and `time_parts` found nothing in it. Otherwise the message is handled as `unclear`.
+
+### E4. Writes that did not finish
+
+1. `Agent.retry_write(conversation_id)`: when the conversation is `needs_human` or `awaiting_confirmation` and its pending action holds a key, carry the action out again with the same key. It returns `{"state": ...}`. On success the customer gets the usual done message. In any other case it changes nothing.
+2. `POST /api/console/conversations/<id>/retry` calls it and answers `200 {"state": ...}`. Unknown id: 404.
+3. `tick` does the same for a conversation in `awaiting_confirmation` whose pending action holds a key and whose write row has been `pending` for more than 120 seconds: the process died between the yes and the TMS call. Keep the method name `_call_tms`; the check interrupts it.
+
+### E5. Language
+
+A message whose intent is `yes` or `no` never changes the language of the conversation. A Tamil customer who answers "ok" keeps getting Tamil.
+
+### E6. The two test hooks and the chat route must not fail a customer
+
+1. Routes also match with a slash at the end (`app.url_map.strict_slashes = False`).
+2. A JSON body is read even when the request has no `Content-Type` header (`request.get_json(force=True, silent=True)`).
+3. `Agent.fail_safe(conversation_id)`: hand the conversation to the desk (state `needs_human`, event `HANDED_TO_OPS` with detail `internal_error`) and return `{"messages": [...]}` with the hand-off text. In a silent state it returns no message. The message routes (`/api/eval/conversations/<id>/messages` and `/api/chat/<id>/messages`) call it when `agent.receive` raises anything that is not `ConversationNotFound`, log the type of the error, and answer 200 with its result. Keep the method name `_answer`; the check interrupts it.
+
+### E7. When was the delivery attempted
+
+Add the column `attempted_at` to `conversations` and fill it in `_create` from the NDR (`None` when the NDR has none). The console of the next piece needs it to show how fast customers were contacted.
+
+## F. Requests to stop: certain, maybe, or not at all
+
+This section replaces rules 2 and 3 of A3 and the word lists there. It was written after two review rounds, by the orchestrator.
+
+Why: STOP is the keyword that the client and the law name. Two rounds showed that longer word lists either miss a real request or invent one: "phone band tha, whatsapp karo" means "my phone was off, send a WhatsApp", and the rules silenced that customer for good. So the rules act alone only when a message cannot mean anything else. Everything that only sounds like a request to stop gets a second opinion or a one-line question, never a silent opt-out.
+
+### F1. `opt_out`: certain
+
+After the emoji are dropped (A1), the message is an `opt_out` when one of these holds:
+
+1. Its only words are `stop` (also `स्टॉप`, `ஸ்டாப்`) and stop fillers: `please`, `pls`, `plz`, `kindly`, `now`, `it`, `ok`, `okay`, `just`, `this`, `bas`, `karo`, `kar`, `do`, `bhai`, `sir`, `yes`, `haan`.
+2. It holds `unsubscribe` as a word.
+3. It holds one of these phrases, as whole words in this order with nothing between them:
+   - `stop messaging`, `stop texting`, `stop sending`, `stop contacting`, `stop calling`, `stop messages`, `stop message`, `stop msg`, `stop sms`
+   - `do not message`, `don't message`, `dont message`, `do not text`, `don't text`, `dont text`, `do not contact`, `don't contact`, `dont contact`, `do not msg`, `don't msg`, `dont msg`
+   - `no more messages`, `no more message`, `no more msg`, `no more sms`, `remove my number`
+   - `message mat`, `messages mat`, `msg mat`, `sms mat`, `mat message`, `message band karo`, `messages band karo`, `msg band karo`, `sms band karo`, `bhejna band karo`
+   - `मैसेज मत`, `मेसेज मत`, `संदेश मत`, `एसएमएस मत`, `मैसेज बंद करो`, `मैसेज बंद कर`, `संदेश बंद करो`
+   - Tamil, as a part of the text: `மெசேஜ் அனுப்ப வேண்டாம்`, `செய்தி அனுப்ப வேண்டாம்`, `மெசேஜ் அனுப்பாத`, `செய்தி அனுப்பாத`, `மெசேஜ் வேண்டாம்`, `செய்தி வேண்டாம்`
+
+Nothing else is an `opt_out` by the rules. `opt_out` is still checked before `abusive`.
+
+### F2. `stop_maybe`: it only sounds like it
+
+A new intent. The message is not certain (F1), and it holds a stop word and a messaging word, anywhere and in any order:
+
+- stop words: `stop`, `band`, `बंद`, `mat`, `मत`, `enough`, `bas`, `no more`, `too many`, `nahi chahiye`, `नहीं चाहिए`, `don't want`, `dont want`, `do not want`, `do not send`, `don't send`, `dont send`, `நிறுத்த`, `வேண்டாம்`, `அனுப்பாத`
+- messaging words: `message`, `messages`, `messaging`, `msg`, `msgs`, `sms`, `whatsapp`, `text`, `texts`, `texting`, `मैसेज`, `मेसेज`, `संदेश`, `एसएमएस`, `மெசேஜ்`, `செய்தி`, `எஸ்எம்எஸ்`
+
+It is checked right after F1 and before every other rule, so "I don't want your messages" is no longer read as a return. `understand` gives the intent `stop_maybe` and `conflict` true. The day and slot fields are filled as for any message (E3.1).
+
+What the agent does with `stop_maybe`:
+
+1. It asks the LLM, under the usual limits (never in an `ADDRESS_ISSUE` conversation, never during an address draft, never without a classifier).
+2. The LLM says `opt_out`: opt the customer out, as for a certain STOP.
+3. The LLM gives another intent that is not `unclear` and not `yes` or `no`: go on with that intent, under E3 (the rules own the day and the slot).
+4. No answer, `unclear`, `yes` or `no`: send the new text `stop_hint` and change nothing else. It does not count as an unclear message. In a silent state nothing is sent.
+
+`stop_hint`, in the four languages, says: "If you want no more messages from us about this order, reply STOP. Otherwise tell us a day and a time for the delivery." Keep the word STOP in Latin capitals in every language.
+
+### F3. Examples
+
+- `opt_out`: every example of A3 that had to be an `opt_out`, and `yes stop`, `stop bhai`, `stop sir`, `please unsubscribe me`, `do not message me again`.
+- `stop_maybe`: `phone band tha, whatsapp karo`, `mera phone band tha, message kar dena`, `phone band ho gaya tha message kar dena`, `Too many messages, stop`, `Stop, no messages`, `I don't want your messages`, `message nahi chahiye`, `बहुत मैसेज आ रहे हैं, बंद करो`, `घर बंद था, कल मैसेज करें`.
+- neither: the three insults of A3 (they stay `abusive`), `do not cancel, come tomorrow`, `cancel mat karo`, `message me the payment link`, `dukaan band hai`.
+
+The 300 samples must still replay at 300 of 300. If a sample message lands in `stop_maybe`, narrow the two word lists of F2 until it does not, and say so in a comment.

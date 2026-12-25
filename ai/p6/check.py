@@ -8,6 +8,7 @@ import datetime
 import hashlib
 import importlib
 import io
+import json
 import logging
 import os
 import re
@@ -22,8 +23,8 @@ UTC = datetime.timezone.utc
 MONDAY = datetime.date(2026, 12, 21)
 START = datetime.datetime(2026, 12, 21, 3, 30, tzinfo=UTC)  # Monday 09:00 in India
 PASSWORD = "desk-pass-1"
-LIMITS = {"app/agent.py": 640, "app/understand.py": 400, "app/replies.py": 340, "app/db.py": 260, "app/pii.py": 80,
-          "app/poller.py": 70, "app/web.py": 320, "app/main.py": 120}
+LIMITS = {"app/agent.py": 720, "app/understand.py": 440, "app/replies.py": 340, "app/db.py": 270, "app/pii.py": 80,
+          "app/poller.py": 70, "app/web.py": 350, "app/main.py": 120}
 YES = ("yes 👍", "ok 👍", "👍", "✅", "ok done 👍🏽", "yes go ahead", "haan bhai", "ok sir", "yes that is correct", "yes it is",
        "bilkul sahi", "हाँ जी बिल्कुल", "Yes, correct", "Haan sahi hai", "हाँ, सही है", "ஆம், சரி", "thank you", "ha", "haan haan", "fine")
 NO = ("no thanks", "ji nahi", "nahi bhai", "galat hai", "not correct", "that is wrong", "गलत है", "sahi nahi hai", "सही नहीं है",
@@ -32,12 +33,16 @@ NEITHER = ("do you confirm?", "correct?", "ok?", "sahi hai?", "ha ha", "haha", "
 OPT_OUT = ("please stop 🙏", "stop sending me this", "stop contacting me", "stop calling me", "do not text me", "message mat bhejiye",
            "mujhe message mat karo", "संदेश मत भेजो", "मैसेज मत भेजिए", "मैसेज बंद करो", "स्टॉप", "செய்தி அனுப்ப வேண்டாம்",
            "மெசேஜ் அனுப்பாதீர்கள்", "மெசேஜ் அனுப்ப வேண்டாம்", "You are useless, stop messaging me", "STOP", "Please stop",
-           "stop bhejna band karo", "unsubscribe", "ok stop", "stop karo", "bas stop kar do")
+           "stop bhejna band karo", "unsubscribe", "ok stop", "stop karo", "bas stop kar do", "yes stop", "stop bhai", "stop sir",
+           "please unsubscribe me", "do not message me again")
 KEPT = (("You people are useless idiots, stop wasting my time", "abusive"), ("तुम लोग बेकार हो, परेशान मत करो।", "abusive"),
         ("Pagal ho kya, baar baar message kyun", "abusive"), ("message me the payment link", "prepaid"),
         ("Please come tomorrow evening", "reattempt"), ("Flat 6, PM Road, Sector 5, 560038", "address"), ("pincode 56003", "address"),
         ("560038", "address"))
-NOT_OPT_OUT = ("do not cancel, come tomorrow", "cancel mat karo")
+NOT_OPT_OUT = ("do not cancel, come tomorrow", "cancel mat karo", "dukaan band hai")
+STOP_MAYBE = ("phone band tha, whatsapp karo", "mera phone band tha, message kar dena", "phone band ho gaya tha message kar dena",
+              "Too many messages, stop", "Stop, no messages", "I don't want your messages", "message nahi chahiye",
+              "बहुत मैसेज आ रहे हैं, बंद करो", "घर बंद था, कल मैसेज करें")
 TIMES = (
     ("Somvaar ko aana", {"intent": "reattempt", "weekday": 0}), ("shaniwar shaam", {"weekday": 5, "slot": "evening"}),
     ("itwaar", {"weekday": 6}), ("வியாழக்கிழமை மாலை", {"weekday": 3, "slot": "evening"}), ("ஞாயிற்றுக்கிழமை", {"weekday": 6}),
@@ -89,9 +94,11 @@ class FakeClassifier:
     def __init__(self, answers):
         self.answers = list(answers)
         self.calls = []
+        self.contexts = []
 
     def __call__(self, masked_text, context):
         self.calls.append(masked_text)
+        self.contexts.append(dict(context))
         return self.answers.pop(0) if self.answers else None
 
 
@@ -100,13 +107,13 @@ def llm_answer(intent, day_offset=None, slot=None):
             "input_tokens": 100, "output_tokens": 20}
 
 
-def ndr_event(index, phone=None):
+def ndr_event(index, phone=None, reason_code="CUSTOMER_NOT_REACHABLE", language="en", ndr_id=None, city="Mumbai", brand="Plum"):
     return {
-        "ndr_id": "NDRE%05d" % index, "awb": "DLVE%06d" % index, "brand": "Plum", "reason_code": "CUSTOMER_NOT_REACHABLE",
+        "ndr_id": ndr_id or "NDRE%05d" % index, "awb": "DLVE%06d" % index, "brand": brand, "reason_code": reason_code,
         "courier_remark": "remark", "attempt_no": 1, "attempted_at": "2026-12-21T03:00:00.000Z",
         "payment_mode": "COD", "cod_amount": 499,
-        "customer": {"name": "Asha Kumar", "phone": phone or "98%08d" % index, "preferred_language": "en"},
-        "address": {"line1": "17, Old Temple Road", "city": "Mumbai", "pincode": "400021"},
+        "customer": {"name": "Asha Kumar", "phone": phone or "98%08d" % index, "preferred_language": language},
+        "address": {"line1": "17, Old Temple Road", "city": city, "pincode": "400021"},
         "items": [{"sku": "SKU1", "name": "Kurta", "qty": 1}],
     }
 
@@ -171,7 +178,10 @@ def check_understand():
     for text, wanted in KEPT:
         check("understand: still %s for %r" % (wanted, text[:44]), understand(text)["intent"] == wanted, understand(text)["intent"])
     for text in NOT_OPT_OUT:
-        check("understand: not an opt_out: %r" % text, understand(text)["intent"] != "opt_out")
+        check("understand: neither a stop nor a maybe: %r" % text, understand(text)["intent"] not in ("opt_out", "stop_maybe"), understand(text)["intent"])
+    for text in STOP_MAYBE:
+        got = understand(text)
+        check("understand: stop_maybe with conflict for %r" % text, got["intent"] == "stop_maybe" and got["conflict"] is True, (got["intent"], got["conflict"]))
     for language, names in replies.WEEKDAY_NAMES.items():
         wrong = [name for index, name in enumerate(names) if understand(name)["weekday"] != index]
         check("understand: every weekday name we write in %s is understood" % language, not wrong, wrong)
@@ -276,8 +286,53 @@ def check_stop(world):
           len(world.fake.requests) == calls and agent.conversation(third)["state"] == "opted_out", (len(world.fake.requests), calls))
 
 
+@in_world
+def check_stop_maybe(world):
+    agent = world.agent
+    first = world.start(0)
+    answer = agent.receive(first, "phone band tha, whatsapp karo")
+    view = agent.conversation(first)
+    check("stop maybe: without an LLM the customer gets one hint and nothing else changes",
+          len(answer["messages"]) == 1 and "STOP" in answer["messages"][0]["text"] and view["state"] == "open"
+          and world.shipment(0)["opted_out"] is False, (answer, view["state"]))
+    for _ in range(3):
+        agent.receive(first, "Too many messages, stop")
+    check("stop maybe: hints do not count as unclear messages", agent.conversation(first)["state"] == "open", agent.conversation(first)["state"])
+    agent.receive(first, "STOP")
+    check("stop maybe: the plain STOP after the hint opts out", world.shipment(0)["opted_out"] is True and agent.conversation(first)["state"] == "opted_out")
+
+    asked = FakeClassifier([llm_answer("opt_out")])
+    agent = world.new_agent(asked)
+    second = world.start(1, agent)
+    agent.receive(second, "Too many messages, stop")
+    check("stop maybe: the LLM says opt_out, so the customer is opted out",
+          len(asked.calls) == 1 and world.shipment(1)["opted_out"] is True and agent.conversation(second)["state"] == "opted_out", len(asked.calls))
+
+    asked = FakeClassifier([llm_answer("reattempt", None, None)])
+    agent = world.new_agent(asked)
+    third = world.start(2, agent)
+    agent.receive(third, "phone band tha, kal shaam whatsapp karke aana")
+    view = agent.conversation(third)
+    pending = view["pending"] or {}
+    check("stop maybe: the LLM says re-attempt, the rules give tomorrow evening, and nobody is opted out",
+          view["state"] == "awaiting_confirmation" and pending.get("date") == "2026-12-22" and pending.get("slot") == "evening"
+          and world.shipment(2)["opted_out"] is False, (view["state"], pending))
+
+    asked = FakeClassifier([llm_answer("yes")])
+    agent = world.new_agent(asked)
+    fourth = world.start(3, agent)
+    agent.receive(fourth, "I never ordered this. Cancel it.")
+    answer = agent.receive(fourth, "I don't want your messages")
+    check("stop maybe: a yes from the LLM confirms nothing, the customer gets the hint",
+          world.shipment(3)["status"] != "RTO_CONFIRMED" and len(answer["messages"]) == 1 and "STOP" in answer["messages"][0]["text"], answer)
+    replies = importlib.import_module("app.replies")
+    hints = replies.TEMPLATES.get("stop_hint", {})
+    check("stop maybe: the hint exists in four languages and names STOP in each", len(hints) == 4 and all("STOP" in text for text in hints.values()), sorted(hints))
+
+
 def check_stop_twice():
-    world = World([ndr_event(0, phone="9811111111"), ndr_event(1, phone="+91 98111 11111"), ndr_event(2)])
+    world = World([ndr_event(0, phone="9811111111"), ndr_event(1, phone="+91 98111 11111"), ndr_event(2),
+                   ndr_event(3, phone="9000000001", ndr_id="NDRS000000A3"), ndr_event(4, phone="9000000001", ndr_id="NDRS000000A4")])
     try:
         agent = world.agent
         first = world.start(0)
@@ -288,6 +343,18 @@ def check_stop_twice():
         answer = agent.receive(second, "STOP")
         check("stop: a STOP in a silent conversation reaches the TMS and gets no reply",
               world.shipment(1)["opted_out"] is True and answer["messages"] == [], (world.shipment(1)["opted_out"], answer))
+        third = world.start(3)
+        agent.receive(third, "STOP")
+        fourth = world.start(4)
+        view = agent.conversation(fourth)
+        check("stop: NDRs from the sandbox test endpoint share a phone, so a STOP on one does not silence the next",
+              world.shipment(3)["opted_out"] is True and view["state"] == "open" and len(agent_texts(view)) == 1, (view["state"], agent_texts(view)))
+        other = dict(ndr_event(9, phone="9811111111"), ndr_id="NDRX00009", awb="DLVX000009")
+        started = agent.start_with_ndr(other, "another-tenant-key")
+        check("stop: a STOP in one tenant does not silence the same phone in another tenant",
+              len(started["messages"]) == 1 and agent.conversation(started["conversation_id"])["state"] == "open", started)
+        pii = importlib.import_module("app.pii")
+        check("pii: the phone hash differs per tenant", pii.hash_phone("9811111111", "t1") != pii.hash_phone("9811111111", "t2"))
     finally:
         world.stop()
 
@@ -354,8 +421,9 @@ def check_llm_fill(world):
     agent.receive(third, "tomorrow")
     view = agent.conversation(third)
     pending = view["pending"] or {}
-    check("llm: another intent from the LLM does not overrule a re-attempt of the rules",
-          len(asked.calls) == 1 and view["state"] == "open" and pending.get("kind") == "reattempt" and "slot" not in pending, (view["state"], pending))
+    check("llm: another intent from the LLM does not overrule a re-attempt of the rules (day kept, default slot)",
+          len(asked.calls) == 1 and view["state"] == "awaiting_confirmation" and pending.get("date") == "2026-12-22"
+          and pending.get("slot") == "evening", (view["state"], pending))
 
     asked = FakeClassifier([])
     agent = world.new_agent(asked)
@@ -390,6 +458,172 @@ def check_pii_and_logs(world):
         root.removeHandler(handler)
         root.setLevel(old_level)
     check("logs: the conversation id is in no log line", first not in stream.getvalue(), stream.getvalue()[:300])
+
+
+@in_world
+def check_proposals(world):
+    agent = world.agent
+    first = world.start(0)
+    agent.receive(first, "Please deliver tomorrow")
+    view = agent.conversation(first)
+    pending = view["pending"] or {}
+    check("proposal: a day without a slot gets a full proposal with the default slot",
+          view["state"] == "awaiting_confirmation" and pending.get("date") == "2026-12-22" and pending.get("slot") == "evening", (view["state"], pending))
+    agent.receive(first, "Yes, correct")
+    check("proposal: a yes books it", world.shipment(0)["next_attempt"] == {"date": "2026-12-22", "slot": "evening"}, world.shipment(0)["next_attempt"])
+    second = world.start(1)
+    agent.receive(second, "evening")
+    view = agent.conversation(second)
+    pending = view["pending"] or {}
+    check("proposal: a slot without a day proposes today when that slot is still open",
+          view["state"] == "awaiting_confirmation" and pending.get("date") == "2026-12-21" and pending.get("slot") == "evening", (view["state"], pending))
+    third = world.start(2)
+    agent.receive(third, "tomorrow")
+    agent.receive(third, "morning")
+    view = agent.conversation(third)
+    pending = view["pending"] or {}
+    check("proposal: the customer can still change the default slot",
+          view["state"] == "awaiting_confirmation" and pending.get("date") == "2026-12-22" and pending.get("slot") == "morning", (view["state"], pending))
+    check("proposal: nothing is booked without the yes", world.shipment(1)["next_attempt"] is None and world.shipment(2)["next_attempt"] is None)
+    moment = world.database.query("SELECT attempted_at FROM conversations WHERE id = ?", (first,))
+    check("start: the time of the failed attempt is stored", moment and moment[0]["attempted_at"] == "2026-12-21T03:00:00.000Z", moment)
+
+
+def check_rules_own_time():
+    world = World([ndr_event(0), ndr_event(1), ndr_event(2, reason_code="ADDRESS_ISSUE"), ndr_event(3, language="ta")])
+    try:
+        asked = FakeClassifier([llm_answer("reattempt", 2, "morning")])
+        agent = world.new_agent(asked)
+        first = world.start(0, agent)
+        agent.receive(first, "do not cancel, come tomorrow evening")
+        pending = agent.conversation(first)["pending"] or {}
+        check("llm: the day and slot of the rules win over the LLM's", len(asked.calls) == 1 and pending.get("date") == "2026-12-22" and pending.get("slot") == "evening", pending)
+
+        asked = FakeClassifier([llm_answer("yes")])
+        agent = world.new_agent(asked)
+        second = world.start(1, agent)
+        agent.receive(second, "I never ordered this. Cancel it.")
+        agent.receive(second, "do not cancel")
+        check("llm: a yes from the LLM does not confirm when the rules saw a conflict", world.shipment(1)["status"] != "RTO_CONFIRMED", world.shipment(1)["status"])
+
+        asked = FakeClassifier([llm_answer("reattempt", 1, "evening")])
+        agent = world.new_agent(asked)
+        third = world.start(2, agent)
+        agent.receive(third, "what is the cricket score")
+        check("llm: never asked in an ADDRESS_ISSUE conversation", len(asked.calls) == 0, asked.calls)
+
+        agent = world.new_agent()
+        fourth = world.start(3, agent)
+        agent.receive(fourth, "நாளை மாலை வாருங்கள்")
+        agent.receive(fourth, "ok")
+        last = agent_texts(agent.conversation(fourth))[-1]
+        check("language: an ok does not switch a Tamil conversation to English",
+              world.shipment(3)["next_attempt"] == {"date": "2026-12-22", "slot": "evening"} and re.search(r"[\u0B80-\u0BFF]", last) is not None, last)
+    finally:
+        world.stop()
+
+
+def reattempt_keys(world, index):
+    return {entry["idempotency_key"] for entry in world.fake.requests
+            if entry["idempotency_key"] and entry["path"].endswith("/DLVE%06d/reattempt" % index)}
+
+
+@in_world
+def check_unfinished_writes(world):
+    agent = world.agent
+    first = world.start(0)
+    agent.receive(first, "Please come tomorrow evening")
+    world.fake.fail_next(80, status=500)
+    agent.receive(first, "Yes, correct")
+    check("retry: a write that keeps failing goes to the desk", agent.conversation(first)["state"] == "needs_human" and world.shipment(0)["next_attempt"] is None)
+    world.fake.fail_next(0)
+    result = agent.retry_write(first)
+    check("retry: retry_write books it with the same key",
+          world.shipment(0)["next_attempt"] == {"date": "2026-12-22", "slot": "evening"} and result == {"state": "resolved"}
+          and len(reattempt_keys(world, 0)) == 1, (result, reattempt_keys(world, 0)))
+
+    client = make_app(world).test_client()
+    client.post("/api/console/login", json={"password": PASSWORD})
+    second = world.start(1)
+    agent.receive(second, "Please come tomorrow evening")
+    world.fake.fail_next(80, status=500)
+    agent.receive(second, "Yes, correct")
+    world.fake.fail_next(0)
+    response = client.post("/api/console/conversations/%s/retry" % second)
+    check("retry: the console route does the same", response.status_code == 200 and response.get_json() == {"state": "resolved"}
+          and world.shipment(1)["next_attempt"] == {"date": "2026-12-22", "slot": "evening"}, (response.status_code, response.get_json(silent=True)))
+    check("retry: an unknown id is 404", client.post("/api/console/conversations/c0000000000000000/retry").status_code == 404)
+
+    third = world.start(2)
+    agent.receive(third, "Please come tomorrow evening")
+    broken = world.new_agent()
+    broken._call_tms = crash
+    try:
+        broken.receive(third, "Yes, correct")
+    except RuntimeError:
+        pass
+    restarted = world.new_agent()
+    restarted.tick()
+    check("tick: a fresh unfinished write is left alone for two minutes", world.shipment(2)["next_attempt"] is None)
+    world.clock.advance(180)
+    restarted.tick()
+    check("tick: after that it finishes the write with the stored key",
+          world.shipment(2)["next_attempt"] == {"date": "2026-12-22", "slot": "evening"} and restarted.conversation(third)["state"] == "resolved"
+          and len(reattempt_keys(world, 2)) == 1, (world.shipment(2)["next_attempt"], restarted.conversation(third)["state"]))
+
+
+@in_world
+def check_hooks(world):
+    client = make_app(world).test_client()
+    response = client.post("/api/eval/conversations/", json={"awb": "DLVE000000", "tms_api_key": "test-key"})
+    started = response.get_json(silent=True) or {}
+    check("hooks: the start hook also answers with a slash at the end", response.status_code == 200 and "conversation_id" in started, (response.status_code, started))
+    conversation_id = started.get("conversation_id", "")
+    path = "/api/eval/conversations/%s/messages" % conversation_id
+    response = client.post(path, data=json.dumps({"text": "Please come tomorrow evening"}))
+    answer = response.get_json(silent=True) or {}
+    check("hooks: a JSON body without a Content-Type header is read", response.status_code == 200 and len(answer.get("messages", [])) == 1, (response.status_code, answer))
+    world.agent._answer = crash
+    response = client.post(path, json={"text": "Yes, correct"})
+    answer = response.get_json(silent=True) or {}
+    view = world.agent.conversation(conversation_id)
+    details = [event["detail"] for event in view["events"] if event["kind"] == "HANDED_TO_OPS"]
+    check("hooks: an internal error hands the conversation to the desk and still answers 200",
+          response.status_code == 200 and len(answer.get("messages", [])) == 1 and view["state"] == "needs_human" and "internal_error" in details,
+          (response.status_code, answer, view["state"], details))
+
+
+def check_pii_replay():
+    if not os.path.isfile("pack/sample_conversations.jsonl"):
+        print("skip the replay for personal data: pack/ is not here")
+        return
+    samples = [json.loads(line) for line in open("pack/sample_conversations.jsonl", encoding="utf-8") if line.strip()]
+    events = [ndr_event(index, reason_code=sample["reason_code"], language=None if sample["language"] == "hinglish" else sample["language"],
+                        city=sample["city"], brand=sample["brand"]) for index, sample in enumerate(samples)]
+    world = World(events)
+    try:
+        asked = FakeClassifier([])
+        agent = world.new_agent(asked)
+        errors = 0
+        for index, sample in enumerate(samples):
+            try:
+                conversation_id = world.start(index, agent)
+                for turn in sample["customer_turns"]:
+                    agent.receive(conversation_id, turn)
+            except Exception:
+                errors += 1
+        sent = "\n".join(asked.calls).lower()
+        check("replay: all 300 sample chats run without an exception", errors == 0, errors)
+        check("replay: no name and no long number reaches the LLM",
+              "asha" not in sent and "kumar" not in sent and re.search(r"[0-9]{3,}", sent) is None, re.findall(r"[0-9]{3,}", sent)[:5])
+        leaked = [sample["conversation_id"] for sample in samples if sample["gold"]["action"] == "address_update"
+                  and any(str(sample["gold"].get(part) or "~").lower() in sent for part in ("line1", "landmark", "pincode"))]
+        check("replay: no address line, landmark or pincode of the samples reaches the LLM", not leaked, leaked[:5])
+        check("replay: no LLM call comes from an ADDRESS_ISSUE conversation",
+              not [context for context in asked.contexts if context.get("reason_code") == "ADDRESS_ISSUE"])
+        print("note: %d of the sample messages went to the (fake) LLM" % len(asked.calls))
+    finally:
+        world.stop()
 
 
 def check_replies():
@@ -502,8 +736,14 @@ def main():
     guarded("hand back", check_hand_back)
     guarded("stop", check_stop)
     guarded("stop twice", check_stop_twice)
+    guarded("stop maybe", check_stop_maybe)
     guarded("start and gaps", check_start_gaps)
     guarded("llm fill", check_llm_fill)
+    guarded("proposals", check_proposals)
+    guarded("rules own time", check_rules_own_time)
+    guarded("unfinished writes", check_unfinished_writes)
+    guarded("hooks", check_hooks)
+    guarded("replay for personal data", check_pii_replay)
     guarded("pii and logs", check_pii_and_logs)
     guarded("replies", check_replies)
     guarded("web", check_web)

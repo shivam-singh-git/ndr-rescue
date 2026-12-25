@@ -79,12 +79,15 @@ def _web_settings(environment):
         "demo_tms_api_key": environment.get("DEMO_TMS_API_KEY") or None,
         "poll_max_new": _number(environment, "POLL_MAX_NEW", 20),
         "poll_max_pages": _number(environment, "POLL_MAX_PAGES", 3),
+        "cookie_secure": environment.get("COOKIE_SECURE") == "1",
     }
 
 
 def build_app(environment):
     """Put the database, the TMS client, the agent and the web app together."""
     logging.basicConfig(level=logging.INFO)
+    # A secret store often adds a line break to a value.
+    environment = {name: value.strip() for name, value in environment.items()}
     settings = _web_settings(environment)
     # Short limits, so that one chat message cannot hang for a minute.
     tms_for_key = functools.partial(

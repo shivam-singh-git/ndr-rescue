@@ -107,9 +107,9 @@ class AgentTest(unittest.TestCase):
         self.say("evening")
         self.assertEqual(self.view()["state"], "awaiting_confirmation")
 
-    def test_slot_alone_asks_for_the_day(self):
-        """A missing day is asked for."""
-        self.assertIn("Which day", self.say("evening")[0])
+    def test_slot_alone_proposes_today(self):
+        """A missing day is today."""
+        self.assertIn("Fri 25 Dec in the evening", self.say("evening")[0])
 
     def test_sunday_moves_to_monday(self):
         """No delivery on a Sunday."""
@@ -376,7 +376,7 @@ class AgentTest(unittest.TestCase):
     def test_understood_message_resets_the_count(self):
         """Only messages in a row count."""
         self.say("hello", "hello", "tomorrow", "hello", "hello")
-        self.assertEqual(self.view()["state"], "open")
+        self.assertEqual(self.view()["state"], "awaiting_confirmation")
 
     def test_one_reminder_then_ops(self):
         """Silence ends with the desk."""
@@ -399,6 +399,200 @@ class AgentTest(unittest.TestCase):
         rows = self.agent.list_conversations(state="awaiting_confirmation", brand="Plum")
         self.assertEqual([row["id"] for row in rows], [self.conversation_id])
         self.assertNotIn("tomorrow", " ".join(event["detail"] for event in self.view()["events"]))
+
+    def proposal(self):
+        """Return the proposed date and slot."""
+        pending = self.view()["pending"]
+        return pending["date"], pending["slot"]
+
+    def test_missing_parts_get_a_default_and_can_be_changed(self):
+        """Always a full proposal."""
+        self.say("tomorrow")
+        self.assertEqual(self.proposal(), ("2026-12-26", "evening"))
+        self.say("morning")
+        self.assertEqual(self.proposal(), ("2026-12-26", "morning"))
+
+    def test_hand_back_keeps_a_booking_finished(self):
+        """No reminder, and the delivery stays rescued."""
+        self.say("tomorrow evening", "yes")
+        self.agent.take_over(self.conversation_id)
+        self.agent.hand_back(self.conversation_id)
+        self.assertEqual(self.wait(7200), {"reminders": 0, "handed_to_ops": 0})
+        self.assertEqual((self.view()["state"], self.view()["outcome"]), ("resolved", "reattempt"))
+
+    def test_hand_back_keeps_an_abusive_chat_closed(self):
+        """We promised no more messages."""
+        self.say("you idiots")
+        self.agent.take_over(self.conversation_id)
+        self.agent.hand_back(self.conversation_id)
+        self.assertEqual(self.view()["state"], "closed")
+
+    def test_stop_maybe_gets_a_hint_and_changes_nothing(self):
+        """No opt-out, the proposal stays, and the hints do not count as unclear messages."""
+        self.say("tomorrow evening")
+        before = self.view()["pending"]
+        for _ in range(3):
+            replies_sent = self.say("Too many messages, stop")
+        self.assertEqual(len(replies_sent), 1)
+        self.assertIn("STOP", replies_sent[0])
+        self.assertEqual((self.view()["state"], self.view()["pending"]), ("awaiting_confirmation", before))
+        self.assertFalse(self.tms.shipment("AWB1")["opted_out"])
+
+    def test_stop_maybe_after_a_booking_stays_resolved(self):
+        """The hint does not hand a finished chat to the desk."""
+        self.say("tomorrow evening", "yes")
+        self.assertIn("STOP", self.say("phone band tha, whatsapp karo")[0])
+        self.assertEqual(self.view()["state"], "resolved")
+
+    def test_stop_maybe_in_a_silent_chat_gets_nothing(self):
+        """The desk has the chat."""
+        self.agent.take_over(self.conversation_id)
+        self.assertEqual(self.say("Stop, no messages"), [])
+
+    def test_crash_in_the_middle_of_a_stop(self):
+        """The next tick tells the TMS and silences the chat."""
+        with mock.patch.object(Agent, "_record_opt_out", side_effect=RuntimeError("process died")):
+            with self.assertRaises(RuntimeError):
+                self.say("STOP")
+        self.restart(api_keys=["test-key"])
+        self.agent.tick()
+        self.assertTrue(self.tms.shipment("AWB1")["opted_out"])
+        self.assertEqual(self.view()["state"], "opted_out")
+
+    def test_stop_in_a_silent_chat_reaches_the_tms_once(self):
+        """The second conversation of a phone tells the TMS about its own shipment."""
+        self.say("STOP")
+        other = self.agent.start("AWB2", "test-key")["conversation_id"]
+        self.assertEqual(self.agent.receive(other, "STOP")["messages"], [])
+        calls = len(self.tms.requests)
+        self.agent.receive(other, "STOP")
+        self.assertEqual(len(self.tms.requests), calls)
+        self.assertTrue(self.tms.shipment("AWB2")["opted_out"])
+
+    def test_refused_opt_out_is_not_repeated(self):
+        """A 4xx will not change."""
+        self.tms.fail_next(1, status=422)
+        self.say("STOP")
+        calls = len(self.tms.requests)
+        self.agent.tick()
+        self.assertEqual(len(self.tms.requests), calls)
+
+    def test_missing_opener_is_sent_once(self):
+        """A crash between storing and sending."""
+        item = ndr(9, "9833333333")
+        with mock.patch.object(Agent, "_say", side_effect=RuntimeError("process died")):
+            with self.assertRaises(RuntimeError):
+                self.agent.start_with_ndr(item, "test-key")
+        for _ in range(2):
+            again = self.agent.start_with_ndr(item, "test-key")
+            self.assertEqual((again["created"], len(again["messages"])), (False, 1))
+
+    def test_ndr_with_gaps(self):
+        """No name, phone, address or items."""
+        item = dict(ndr(9, None), customer={"phone": None}, address=None, items=None)
+        started = self.agent.start_with_ndr(item, "test-key")
+        self.assertIn("Hi, this is", started["messages"][0]["text"])
+
+    def test_sandbox_test_ndrs_do_not_share_a_stop(self):
+        """They all carry one phone number."""
+        first = self.agent.start_with_ndr(dict(ndr(8, "9000000001"), ndr_id="NDRS8"), "test-key")
+        self.agent.receive(first["conversation_id"], "STOP")
+        second = self.agent.start_with_ndr(dict(ndr(9, "9000000001"), ndr_id="NDRS9"), "test-key")
+        self.assertEqual(len(second["messages"]), 1)
+
+    def test_a_stop_stays_within_its_tenant(self):
+        """Another seller account may still write to this phone."""
+        self.say("STOP")
+        other = self.agent.start_with_ndr(ndr(9, "9811111111"), "other-key")
+        self.assertEqual(len(other["messages"]), 1)
+
+    def fail_the_booking(self):
+        """Confirm while the TMS is down, then bring it back."""
+        self.say("tomorrow evening")
+        self.tms.fail_next(80)
+        self.say("yes")
+        self.tms.fail_next(0)
+
+    def test_retry_write_books_once(self):
+        """The desk finishes what failed."""
+        self.fail_the_booking()
+        self.assertEqual(self.agent.retry_write(self.conversation_id), {"state": "resolved"})
+        self.assertEqual(self.agent.retry_write(self.conversation_id), {"state": "resolved"})
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 1)
+
+    def test_tick_finishes_an_interrupted_write(self):
+        """Only after two minutes."""
+        self.say("tomorrow evening")
+        with mock.patch.object(Agent, "_call_tms", side_effect=RuntimeError("process died")):
+            with self.assertRaises(RuntimeError):
+                self.say("yes")
+        self.wait(60)
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 0)
+        self.wait(120)
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 1)
+
+    def test_the_desk_cannot_write_after_a_stop_without_a_phone_hash(self):
+        """A sandbox NDR and one without a phone are never on the opt-out list."""
+        items = (dict(ndr(8, "9000000001"), ndr_id="NDRS8"), ndr(9, None))
+        for item in items:
+            conversation_id = self.agent.start_with_ndr(item, "test-key")["conversation_id"]
+            self.agent.receive(conversation_id, "STOP")
+            with self.assertRaises(ValueError):
+                self.agent.send_as_human(conversation_id, "hi")
+
+    def test_a_refused_repeat_goes_to_the_desk(self):
+        """The date is too old by the time tick repeats the write."""
+        self.crash_after_write_call("today evening", "yes")
+        self.tms.fail_next(1, status=422)
+        self.wait(172800)
+        self.assertEqual((self.view()["state"], self.view()["outcome"]), ("needs_human", "handed_to_ops"))
+
+    def test_tick_finishes_the_write_after_small_talk(self):
+        """A redirect asks nothing new."""
+        self.crash_after_write_call("tomorrow evening", "yes")
+        self.say("hello")
+        self.wait(300)
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 1)
+
+    def test_tick_waits_for_a_yes_to_a_new_question(self):
+        """The same proposal was made again."""
+        self.crash_after_write_call("tomorrow evening", "yes")
+        self.moment += datetime.timedelta(seconds=1)
+        self.say("tomorrow evening")
+        self.wait(300)
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 0)
+
+    def test_the_time_of_the_attempt_is_stored(self):
+        """It comes from the NDR."""
+        row = self.agent.database.one("SELECT attempted_at FROM conversations WHERE id = ?", (self.conversation_id,))
+        self.assertEqual(row["attempted_at"], "2026-12-25T03:00:00.000Z")
+
+    def test_a_no_withdraws_an_interrupted_write(self):
+        """Neither tick nor the desk carries out what the customer then refused."""
+        self.crash_after_write_call("tomorrow evening", "yes")
+        self.say("no", "hello", "hello", "hello")
+        self.wait(300)
+        self.agent.retry_write(self.conversation_id)
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 0)
+
+    def crash_after_write_call(self, *texts):
+        """Confirm, and die before the TMS is called."""
+        with mock.patch.object(Agent, "_call_tms", side_effect=RuntimeError("process died")):
+            with self.assertRaises(RuntimeError):
+                self.say(*texts)
+        self.restart(api_keys=["test-key"])
+
+    def test_yes_and_no_keep_the_language(self):
+        """An ok does not switch Tamil to English."""
+        self.say("நாளை மாலை")
+        self.say("ok")
+        self.assertEqual(self.view()["language"], "ta")
+
+    def test_logs_hold_no_conversation_id(self):
+        """The id is the secret of the chat link."""
+        with self.assertLogs(level="DEBUG") as logs:
+            self.say("tomorrow evening", "yes")
+        self.assertNotIn(self.conversation_id, "\n".join(logs.output))
 
     def test_logs_hold_nothing_personal(self):
         """No name, address, pincode or key in any log line."""

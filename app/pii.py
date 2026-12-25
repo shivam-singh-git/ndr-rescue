@@ -52,7 +52,13 @@ def tenant_id(api_key):
     return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:16]
 
 
-def hash_phone(phone):
-    """Return the sha256 of the digits, so that opt-outs can be matched without storing phones."""
-    digits = "".join(character for character in phone if character.isdigit())
-    return hashlib.sha256(digits.encode("utf-8")).hexdigest()
+def hash_phone(phone, tenant=""):
+    """Return the sha256 of the tenant and the last 10 digits, to match opt-outs without storing phones."""
+    # The last 10 digits, so that +91, a leading 0 and the bare number are one phone.
+    digits = "".join(character for character in phone if character.isdigit())[-10:]
+    return hashlib.sha256((tenant + ":" + digits).encode("utf-8")).hexdigest()
+
+
+def log_id(conversation_id):
+    """Name a conversation in a log line. The id itself is the secret of the chat link."""
+    return hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()[:8]

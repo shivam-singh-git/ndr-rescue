@@ -10,7 +10,7 @@ SCHEMA = (
         id TEXT PRIMARY KEY, tenant TEXT, ndr_id TEXT, awb TEXT, brand TEXT, reason_code TEXT, language TEXT,
         state TEXT, outcome TEXT, pending TEXT, customer_name TEXT, phone_hash TEXT, amount INTEGER,
         decision_number INTEGER, unclear_count INTEGER, reminder_at TEXT, resolved_at TEXT,
-        created_at TEXT, updated_at TEXT, UNIQUE (tenant, ndr_id))""",
+        created_at TEXT, updated_at TEXT, attempted_at TEXT, UNIQUE (tenant, ndr_id))""",
     """CREATE TABLE IF NOT EXISTS messages (
         conversation_id TEXT, sequence INTEGER, sender TEXT, text TEXT, at TEXT,
         PRIMARY KEY (conversation_id, sequence))""",
@@ -129,17 +129,45 @@ def tenant_key(database, tenant):
 
 
 def add_write(database, key, conversation_id, kind, payload, moment):
-    """Record a TMS write as pending, before the call is made. A retry finds its row already there."""
+    """Record a TMS write as pending, before the call is made. A new try makes its row pending again."""
     database.execute(
         "INSERT INTO tms_writes (idempotency_key, conversation_id, kind, payload, status, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT (idempotency_key) DO NOTHING",
+        "VALUES (?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT (idempotency_key) "
+        "DO UPDATE SET status = 'pending', updated_at = excluded.updated_at WHERE tms_writes.status <> 'done'",
         (key, conversation_id, kind, payload, moment, moment))
 
 
 def unsent_opt_outs(database):
-    """Return the opt-outs that the TMS has not accepted yet."""
+    """Return the opt-outs that the TMS has not accepted yet and has not refused for good."""
     return database.query(
-        "SELECT idempotency_key, conversation_id FROM tms_writes WHERE kind = 'opt_out' AND status <> 'done'")
+        "SELECT idempotency_key, conversation_id FROM tms_writes "
+        "WHERE kind = 'opt_out' AND status NOT IN ('done', 'refused')")
+
+
+def stale_writes(database, before):
+    """Return the other writes that are still pending since before this moment."""
+    return database.query(
+        "SELECT idempotency_key, conversation_id, updated_at FROM tms_writes "
+        "WHERE kind <> 'opt_out' AND status = 'pending' AND updated_at < ?", (before,))
+
+
+def asked_again(database, conversation_id, since):
+    """Tell whether we asked the customer to confirm something after this moment."""
+    sql = ("SELECT sequence FROM events WHERE conversation_id = ? AND at > ? AND kind = 'AGENT_MESSAGE' AND detail IN "
+           "('confirm_reattempt', 'date_alternative', 'confirm_address', 'confirm_prepaid', 'confirm_rto')")
+    return database.one(sql, (conversation_id, since)) is not None
+
+
+def has_write(database, conversation_id, kind):
+    """Tell whether a conversation has a write of this kind, sent or not."""
+    sql = "SELECT idempotency_key FROM tms_writes WHERE conversation_id = ? AND kind = ?"
+    return database.one(sql, (conversation_id, kind)) is not None
+
+
+def write_status(database, key):
+    """Return the status of a write, or None when there is no row for this key."""
+    row = database.one("SELECT status FROM tms_writes WHERE idempotency_key = ?", (key,))
+    return row["status"] if row else None
 
 
 def set_write_status(database, key, status, moment):
@@ -150,11 +178,15 @@ def set_write_status(database, key, status, moment):
 
 def is_opted_out(database, phone_hash):
     """Tell whether this phone asked us to stop, in this or any other conversation."""
+    if not phone_hash:
+        return False  # No phone, so there is nothing that another conversation could share.
     return database.one("SELECT phone_hash FROM opt_outs WHERE phone_hash = ?", (phone_hash,)) is not None
 
 
 def add_opt_out(database, phone_hash, moment):
     """Remember a phone that asked us to stop. Saying it twice is fine."""
+    if not phone_hash:
+        return
     database.execute(
         "INSERT INTO opt_outs (phone_hash, created_at) VALUES (?, ?) ON CONFLICT (phone_hash) DO NOTHING",
         (phone_hash, moment))
@@ -189,6 +221,14 @@ class Database:
         """Create the tables that are missing, so it is safe to call at every start."""
         for statement in SCHEMA:
             self.execute(statement)
+        self._add_missing_column("conversations", "attempted_at")
+
+    def _add_missing_column(self, table, column):
+        """Add a text column to a table that an older version of this code created."""
+        try:
+            self.query("SELECT " + column + " FROM " + table + " LIMIT 1")
+        except Exception:  # SQLite and PostgreSQL raise different types for an unknown column.
+            self.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " TEXT")
 
     def _translate(self, sql):
         """Turn the ? placeholders into the ones of PostgreSQL."""

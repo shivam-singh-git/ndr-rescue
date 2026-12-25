@@ -61,7 +61,7 @@ def _same_secret(given, expected):
 
 def _check_request(settings):
     """Guard every route group in one place, so a new route under a prefix is guarded too."""
-    path = flask.request.path
+    path = flask.request.path.rstrip("/")  # Routes also match with a slash at the end.
     if path.startswith("/api/eval/") and not settings["eval_hooks"]:
         raise ApiError(404, "NOT_FOUND", "not found")
     if path.startswith("/api/console/") and path != "/api/console/login":
@@ -103,6 +103,17 @@ def _register_errors(app):
     app.register_error_handler(Exception, _other_failure)
 
 
+def _deliver(agent, conversation_id, text):
+    """Give one message to the agent. A bug hands the customer to the desk instead of failing them."""
+    try:
+        return agent.receive(conversation_id, text)
+    except ConversationNotFound:
+        raise
+    except Exception as error:  # any bug: only its type is logged, the message could hold customer data
+        logger.error("message failed with %s", type(error).__name__)
+        return agent.fail_safe(conversation_id)
+
+
 def _register_hooks(app, agent):
     """Add the two routes that the contest tests call."""
 
@@ -120,7 +131,7 @@ def _register_hooks(app, agent):
     def eval_message(conversation_id):
         """Deliver one customer message and answer when the agent has finished acting on it."""
         text = _text_field(_json_body(), "text")
-        return flask.jsonify(agent.receive(conversation_id, text))
+        return flask.jsonify(_deliver(agent, conversation_id, text))
 
 
 def _register_chat(app, agent):
@@ -139,7 +150,7 @@ def _register_chat(app, agent):
         text = _text_field(_json_body(), "text")
         if len(text) > MAX_CHAT_CHARACTERS:
             raise ApiError(400, "BAD_REQUEST", "text is longer than %d characters" % MAX_CHAT_CHARACTERS)
-        return flask.jsonify(agent.receive(conversation_id, text))
+        return flask.jsonify(_deliver(agent, conversation_id, text))
 
 
 def _register_login(app, settings):
@@ -209,6 +220,11 @@ def _register_desk_actions(app, agent):
         agent.hand_back(conversation_id)
         return flask.jsonify({"state": agent.conversation(conversation_id)["state"]})
 
+    @app.post("/api/console/conversations/<conversation_id>/retry")
+    def retry(conversation_id):
+        """Carry out a confirmed action again, with the same key."""
+        return flask.jsonify(agent.retry_write(conversation_id))
+
     @app.post("/api/console/conversations/<conversation_id>/messages")
     def human_message(conversation_id):
         """Store a message written by the desk."""
@@ -227,6 +243,19 @@ def _demo_key(settings):
     return settings["demo_tms_api_key"]
 
 
+def _create_sandbox_ndr(client, reason_code, language, customer_name):
+    """Ask the TMS for a sandbox NDR and name its refusals in a way the console understands."""
+    try:
+        return client.create_test_ndr(reason_code, language, customer_name)
+    except TmsError as error:
+        if error.status == 401:
+            # A 401 on a console route means "log in first", so a refused key needs its own answer.
+            raise ApiError(502, "DEMO_KEY_REFUSED", "the TMS refused the demo key")
+        if error.status == 422:
+            raise ApiError(400, "BAD_REQUEST", "the TMS refused these values")
+        raise
+
+
 def _register_test_ndr(app, agent, settings):
     """Add the button that makes a sandbox NDR for a demo."""
 
@@ -238,7 +267,7 @@ def _register_test_ndr(app, agent, settings):
         reason_code = _text_field(body, "reason_code")
         language = _text_field(body, "language")
         customer_name = _text_field(body, "customer_name")
-        item = agent.tms_for_key(api_key).create_test_ndr(reason_code, language, customer_name)
+        item = _create_sandbox_ndr(agent.tms_for_key(api_key), reason_code, language, customer_name)
         conversation_id = agent.start_with_ndr(item, api_key)["conversation_id"]
         answer = {"conversation_id": conversation_id, "awb": item["awb"], "chat_url": "/chat/" + conversation_id}
         return flask.jsonify(answer), 201
@@ -268,9 +297,14 @@ def create_app(agent, settings):
     app.secret_key = settings["secret_key"]
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"  # Another site cannot post with the desk's cookie.
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SECURE"] = bool(settings.get("cookie_secure", False))
+    app.url_map.strict_slashes = False  # Set before the routes are added, so that it counts for all.
     app.before_request(lambda: _check_request(settings))
     _register_errors(app)
 
+    # Cloud Run keeps some paths that end in z for itself, so there are two.
+    @app.get("/health")
     @app.get("/healthz")
     def health():
         """Tell Cloud Run that the service is up."""

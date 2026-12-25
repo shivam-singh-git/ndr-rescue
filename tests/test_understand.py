@@ -2,7 +2,8 @@
 
 import unittest
 
-from app.understand import answer_part, detect_language, understand
+from app import replies
+from app.understand import answer_part, detect_language, time_parts, understand
 
 
 class UnderstandTest(unittest.TestCase):
@@ -116,6 +117,109 @@ class UnderstandTest(unittest.TestCase):
     def test_unclear(self):
         """Small talk is not understood, also when it holds a day word."""
         self.check_intent("unclear", "Aaj match kaun jeeta?", "आज मैच कौन जीता?", "Ek accha phone batao", "hello")
+
+    def test_emoji(self):
+        """Thumbs alone answer, and other emoji are dropped."""
+        self.check_intent("yes", "👍", "✅ 👌", "yes 👍", "ok done 👍🏽")
+        self.check_intent("no", "👎", "❌")
+        self.check_intent("opt_out", "please stop 🙏")
+
+    def test_no_yes_from_a_question_or_laughter(self):
+        """Neither can confirm anything."""
+        for text in ("do you confirm?", "correct？", "ha ha", "hahaha", "do you confirm", "you"):
+            self.assertNotIn(understand(text)["intent"], ("yes", "no"), text)
+        self.check_intent("yes", "ha", "haan haan", "thank you")
+
+    def test_short_yes_and_no_with_fillers(self):
+        """Extra polite words change nothing, and a negation wins."""
+        self.check_intent("yes", "yes go ahead", "haan bhai", "yes it is", "हाँ जी बिल्कुल")
+        self.check_intent("no", "no thanks", "sahi nahi hai", "not correct", "सही नहीं है")
+
+    def test_stop_in_many_words(self):
+        """Every language, also together with an insult."""
+        self.check_intent("opt_out", "stop calling me", "do not text me", "message mat bhejiye", "संदेश मत भेजो",
+                          "स्टॉप", "செய்தி அனுப்ப வேண்டாம்", "You are useless, stop messaging me", "bas stop kar do")
+
+    def test_not_a_stop(self):
+        """The words stop, mat and message alone ask for nothing."""
+        for text in ("do not cancel, come tomorrow", "cancel mat karo", "message me the payment link",
+                     "stop wasting my time"):
+            self.assertNotEqual(understand(text)["intent"], "opt_out", text)
+
+    def test_a_question_without_its_mark_is_not_a_yes(self):
+        """It starts with "is", or with a laugh."""
+        for text in ("is it done", "is this correct", "is it ok", "is that right", "is it confirmed", "ha ha ok"):
+            self.assertNotIn(understand(text)["intent"], ("yes", "no"), text)
+        self.check_intent("yes", "yes it is", "that is correct", "ha ji")
+
+    def test_certain_stop_is_only_stop_and_fillers(self):
+        """F1.1: nothing else is said."""
+        self.check_intent("opt_out", "stop", "स्टॉप", "ஸ்டாப்", "yes stop", "haan stop", "stop bhai", "stop sir",
+                          "ok just stop now", "bas stop kar do")
+
+    def test_certain_stop_by_unsubscribe(self):
+        """F1.2: the word alone is enough, also in a longer message."""
+        self.check_intent("opt_out", "unsubscribe", "I would like to unsubscribe from all of it")
+
+    def test_certain_stop_by_a_phrase(self):
+        """F1.3: whole words in this order, and Tamil as a part of the text."""
+        self.check_intent("opt_out", "do not message me again", "please stop sending these", "remove my number",
+                          "message mat bhejiye", "bhejna band karo", "संदेश बंद करो", "மெசேஜ் அனுப்பாதீர்கள்",
+                          "செய்தி வேண்டாம்")
+
+    def test_stop_maybe(self):
+        """F2: a stop word and a messaging word, in any order. It asks for a second opinion."""
+        for text in ("phone band tha, whatsapp karo", "mera phone band tha, message kar dena",
+                     "phone band ho gaya tha message kar dena", "Too many messages, stop", "Stop, no messages",
+                     "I don't want your messages", "message nahi chahiye", "बहुत मैसेज आ रहे हैं, बंद करो",
+                     "घर बंद था, कल मैसेज करें", "messages band ho jane chahiye", "enough texts",
+                     "மெசேஜ் நிறுத்துங்கள்"):
+            self.check_details(text, intent="stop_maybe", conflict=True)
+
+    def test_stop_maybe_keeps_the_day_and_slot(self):
+        """F2: the day and slot are filled as for any message."""
+        self.check_details("phone band tha, kal shaam whatsapp karna", intent="stop_maybe", day_offset=1,
+                           slot="evening")
+
+    def test_neither_stop_nor_maybe(self):
+        """F3: one of the two words alone, or an insult, asks for nothing."""
+        for text in ("do not cancel, come tomorrow", "cancel mat karo", "message me the payment link",
+                     "dukaan band hai", "stop wasting my time", "I am at the bus stop", "band karo",
+                     "मतलब मैसेज भेजो"):
+            self.assertNotIn(understand(text)["intent"], ("opt_out", "stop_maybe"), text)
+
+    def test_every_weekday_we_write(self):
+        """The agent reads its own weekday names."""
+        for names in replies.WEEKDAY_NAMES.values():
+            self.assertEqual([understand(name)["weekday"] for name in names], list(range(7)), names)
+        self.check_details("itwaar", weekday=6)
+        self.check_details("ஞாயிற்றுக்கிழமை", weekday=6)
+
+    def test_hindi_needs_whole_words(self):
+        """A day or slot inside another word is not one."""
+        for text in ("निकल गया क्या", "गुजरात से हूँ"):
+            self.check_details(text, intent="unclear", day_offset=None, slot=None)
+
+    def test_dates_in_digits(self):
+        """Day and month, but not a range or an impossible month."""
+        for text in ("28/12", "28-12", "28.12.2026", "come on 28/12."):
+            self.check_details(text, intent="reattempt", day_of_month=28)
+        for text in ("13/13", "between 4-6 pm", "in 2-3 days"):
+            self.assertIsNone(time_parts(text)["day_of_month"], text)
+        self.assertIsNone(time_parts("Flat 4/12, MG Road, 560038")["day_of_month"])
+
+    def test_clock_times(self):
+        """A time gives the slot, unless a slot word is there."""
+        for text, slot in (("12 am", "morning"), ("11:59", "morning"), ("12 pm", "afternoon"), ("16:59", "afternoon"),
+                           ("17:00", "evening"), ("6 p.m.", "evening"), ("morning, not 6 pm", "morning")):
+            self.assertEqual(time_parts(text)["slot"], slot, text)
+        self.check_details("come at 10 am", intent="reattempt", slot="morning", day_offset=None)
+        self.assertIsNone(time_parts("6 baje")["slot"])
+
+    def test_short_and_long_numbers(self):
+        """5 or 7 digits are a pincode only next to an address word."""
+        self.check_intent("unclear", "where is my order 1234567")
+        self.check_details("pin 56003", intent="address", pincode="56003")
 
     def test_language(self):
         """No letters or STOP keeps the old language."""

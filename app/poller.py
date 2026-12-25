@@ -13,7 +13,14 @@ def _start_page(agent, items, tms_api_key, max_new, result):
         if result["started"] >= max_new:
             return False
         result["seen"] += 1
-        if agent.start_with_ndr(item, tms_api_key)["created"]:
+        try:
+            created = agent.start_with_ndr(item, tms_api_key)["created"]
+        except Exception as error:  # one bad NDR must not block the ones after it
+            result["skipped"] += 1
+            ndr_id = item.get("ndr_id") if isinstance(item, dict) else None
+            logger.warning("skipped NDR %s: %s", ndr_id, type(error).__name__)
+            continue
+        if created:
             result["started"] += 1
     return True
 
@@ -37,7 +44,7 @@ def _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, result):
 
 def poll_new_ndrs(agent, client, tms_api_key, cursor, max_new=20, max_pages=3):
     """Start conversations for open NDRs and report what was done. `cursor` is kept by the caller."""
-    result = {"seen": 0, "started": 0}
+    result = {"seen": 0, "started": 0, "skipped": 0}
     try:
         _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, result)
     except TmsError as error:

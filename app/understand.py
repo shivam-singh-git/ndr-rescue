@@ -3,58 +3,78 @@
 import re
 import unicodedata
 
-INTENTS = ("opt_out", "yes", "no", "abusive", "promise_request", "address", "rto", "prepaid", "reattempt", "unclear")
+INTENTS = ("opt_out", "stop_maybe", "yes", "no", "abusive", "promise_request", "address", "rto", "prepaid",
+           "reattempt", "unclear")
 
 HINGLISH_WORDS = (
     "haan", "han", "ha", "nahi", "nahin", "hai", "hain", "kal", "parso", "parson", "karo", "karta", "kar", "bhej",
     "bhejo", "bhejna", "ghar", "galat", "chahiye", "sahi", "theek", "thik", "hoon", "kya", "tha", "mein", "aa", "jao",
     "bhaiya", "lunga", "toh", "phir", "pehle", "mat", "khao", "tum", "ho", "pagal", "bekaar", "bekar", "bakwas",
     "dimaag", "baar", "kyun", "aaj", "kaun", "jeeta", "accha", "batao", "subah", "dopahar", "shaam", "sham", "raat",
-    "abhi", "maine", "mujhe", "wapas", "ji", "sakta", "dena", "de", "kiya", "dunga", "dhanyavaad", "shukriya",
-    "somvar", "mangalvar", "budhvar", "guruvar", "shukravar", "shanivar", "ravivar", "itwar", "tarikh",
+    "abhi", "maine", "mujhe", "wapas", "ji", "sakta", "dena", "de", "kiya", "dunga", "dhanyavaad", "shukriya", "somvar",
+    "mangalvar", "budhvar", "guruvar", "shukravar", "shanivar", "ravivar", "itwar", "tarikh",
 )
 YES_WORDS = (
-    "yes", "yeah", "yep", "correct", "right", "ok", "okay", "sure", "confirm", "confirmed", "haan", "han", "ha", "ji",
-    "sahi", "hai", "theek", "thik", "हाँ", "हां", "जी", "सही", "है", "ठीक", "ஆம்", "ஆமாம்", "சரி",
+    "yes", "yeah", "yep", "yup", "ya", "correct", "right", "ok", "okay", "sure", "confirm", "confirmed", "fine", "done",
+    "haan", "haanji", "han", "ha", "ji", "sahi", "hai", "theek", "thik", "bilkul",
+    "हाँ", "हां", "जी", "सही", "है", "ठीक", "ओके", "बिल्कुल", "ஆம்", "ஆமாம்", "ஆமா", "சரி", "ஓகே",
     "thanks", "thank", "thx", "dhanyavaad", "shukriya", "धन्यवाद", "शुक्रिया", "நன்றி",
 )
-# These may stand next to a yes-word, but they are not a yes on their own.
-POLITE_WORDS = ("please", "pls", "plz", "you", "kar", "do", "dijiye", "कर", "दो", "दीजिए")
-# "Please stop" is as clear as the bare word, as long as nothing else is said.
-STOP_FILLERS = ("please", "pls", "plz", "kindly", "now", "it")
-NO_WORDS = ("no", "nope", "wrong", "nahi", "nahin", "galat", "नहीं", "गलत", "இல்லை", "தவறு")
+NO_WORDS = ("no", "nope", "not", "wrong", "incorrect", "nahi", "nahin", "galat", "नहीं", "नही", "गलत", "இல்லை", "தவறு", "சரியில்லை")
+# These may stand next to a yes-word or a no-word, but they are neither on their own.
+FILLER_WORDS = (
+    "please", "pls", "plz", "kar", "do", "dijiye", "कर", "दो", "दीजिए", "go", "ahead", "it", "is", "its", "it's",
+    "that", "thats", "that's", "this", "all", "bhai", "bhaiya", "sir", "madam", "mam",
+)
+# STOP is what the client and the law name. The rules act alone only when a message cannot mean anything else.
+STOP_ONLY_WORDS = ("stop", "स्टॉप", "ஸ்டாப்")
+STOP_FILLERS = ("please", "pls", "plz", "kindly", "now", "it", "ok", "okay", "just", "this", "bas", "karo", "kar", "do",
+                "bhai", "sir", "yes", "haan")
+YES_SYMBOLS = "👍👌✅✔"
+NO_SYMBOLS = "👎❌✖"
+# The zero width joiner and the variation selectors only change how an emoji looks.
+INVISIBLE = "\u200d" + "".join(chr(number) for number in range(0xFE00, 0xFE10))
+SKIN_TONES = "".join(chr(number) for number in range(0x1F3FB, 0x1F400))
 # The brand name Bewakoof is deliberately missing here.
 ABUSE_PHRASES = (
     "idiot", "idiots", "useless", "worst", "go to hell", "pagal", "bekaar", "bekar", "bakwas", "dimaag mat khao",
     "बेकार", "पागल", "बकवास", "परेशान मत करो", "பயனற்ற", "தொல்லை",
 )
-MESSAGING_WORDS = ("bhejna", "bhejo", "message", "messages", "messaging", "msg", "sms", "band", "texting")
-OPT_OUT_PHRASES = (
-    "do not message me", "do not message", "dont message", "don't message", "unsubscribe", "message mat bhejo",
-    "message band karo", "मैसेज मत भेजो", "मैसेज बंद करो", "மெசேஜ் அனுப்ப வேண்டாம்",
-    "message mat karo", "msg mat karo", "sms mat karo", "sms mat bhejo", "sms band karo", "msg band karo",
-    "messages band karo", "dont msg", "don't msg", "do not msg", "no more messages", "no more message",
-    "no more msg", "no more sms", "मैसेज मत करो",
+# A certain request to stop: these words, in this order, with no other word between them.
+STOP_PHRASES = (
+    "stop messaging", "stop texting", "stop sending", "stop contacting", "stop calling", "stop messages",
+    "stop message", "stop msg", "stop sms", "do not message", "don't message", "dont message", "do not text",
+    "don't text", "dont text", "do not contact", "don't contact", "dont contact", "do not msg", "don't msg", "dont msg",
+    "no more messages", "no more message", "no more msg", "no more sms", "remove my number", "message mat",
+    "messages mat", "msg mat", "sms mat", "mat message", "message band karo", "messages band karo", "msg band karo",
+    "sms band karo", "bhejna band karo", "मैसेज मत", "मेसेज मत", "संदेश मत", "एसएमएस मत", "मैसेज बंद करो",
+    "मैसेज बंद कर", "संदेश बंद करो", "மெசேஜ் அனுப்ப வேண்டாம்", "செய்தி அனுப்ப வேண்டாம்", "மெசேஜ் அனுப்பாத",
+    "செய்தி அனுப்பாத", "மெசேஜ் வேண்டாம்", "செய்தி வேண்டாம்",
 )
-PROMISE_PHRASES = (
-    "discount", "refund", "cashback", "cash back", "money back", "free delivery", "chhoot",
-    "छूट", "रिफंड", "डिस्काउंट", "कैशबैक", "தள்ளுபடி", "பணம் திரும்ப",
+# A message with a word of both lists only sounds like a request to stop, so it gets a second opinion or a question.
+MAYBE_STOP_WORDS = (
+    "stop", "band", "बंद", "mat", "मत", "enough", "bas", "no more", "too many", "nahi chahiye", "नहीं चाहिए",
+    "don't want", "dont want", "do not want", "do not send", "don't send", "dont send", "நிறுத்த", "வேண்டாம்",
+    "அனுப்பாத",
 )
-ADDRESS_WORDS = (
-    "flat", "house", "plot", "lane", "sector", "colony", "nagar", "road", "street", "apartment", "apartments",
-    "block", "cross", "near", "landmark", "pincode", "पता", "पिनकोड", "முகவரி", "பின்கோடு",
+MAYBE_MESSAGING_WORDS = (
+    "message", "messages", "messaging", "msg", "msgs", "sms", "whatsapp", "text", "texts", "texting", "मैसेज",
+    "मेसेज", "संदेश", "एसएमएस", "மெசேஜ்", "செய்தி", "எஸ்எம்எஸ்",
 )
+PROMISE_PHRASES = ("discount", "refund", "cashback", "cash back", "money back", "free delivery", "chhoot",
+                   "छूट", "रिफंड", "डिस्काउंट", "कैशबैक", "தள்ளுபடி", "பணம் திரும்ப")
+ADDRESS_WORDS = ("flat", "house", "plot", "lane", "sector", "colony", "nagar", "road", "street", "apartment",
+                 "apartments", "block", "cross", "near", "landmark", "pincode", "पता", "पिनकोड", "முகவரி", "பின்கோடு")
 RTO_PHRASES = (
     "never ordered", "not ordered", "did not order", "didn't order", "cancel", "return it", "don't want", "dont want",
     "do not want", "nahi chahiye", "order hi nahi kiya", "order nahi kiya", "wapas le jao", "नहीं चाहिए",
     "ऑर्डर नहीं किया", "रद्द", "वापस ले", "ஆர்டர் செய்யவில்லை", "ரத்து", "வேண்டாம்", "திருப்பி அனுப்ப",
 )
-PREPAID_PHRASES = (
-    "pay online", "paying online", "online payment", "upi", "payment link", "link bhej", "online pay",
-    "ऑनलाइन", "यूपीआई", "ஆன்லைன",  # without the last vowel sign, to match ஆன்லைனில் too
-)
-# "Aaj match kaun jeeta?" has a day word, but a question about who is not a choice of a day.
-WHO_WORDS = ("who", "kaun", "कौन", "யார்")
+# The last Tamil phrase has no final vowel sign, to match ஆன்லைனில் too.
+PREPAID_PHRASES = ("pay online", "paying online", "online payment", "upi", "payment link", "link bhej", "online pay",
+                   "ऑनलाइन", "यूपीआई", "ஆன்லைன")
+# "Aaj match kaun jeeta?" has a day word, but asking who or what something is does not choose a day.
+OFF_TOPIC_QUESTION_WORDS = ("who", "what is", "what's", "kaun", "कौन", "யார்")
 # Longer phrases come first, because "day after tomorrow" also holds "tomorrow".
 DAY_PHRASES = (
     ("day after tomorrow", 2), ("day after", 2), ("parso", 2), ("parson", 2), ("परसों", 2), ("நாளை மறுநாள்", 2),
@@ -62,26 +82,26 @@ DAY_PHRASES = (
     ("tomorrow", 1), ("tmrw", 1), ("kal", 1), ("कल", 1), ("நாளை", 1),
 )
 SLOT_PHRASES = (
-    ("morning", "morning"), ("subah", "morning"), ("सुबह", "morning"), ("காலை", "morning"),
-    ("afternoon", "afternoon"), ("noon", "afternoon"), ("dopahar", "afternoon"), ("दोपहर", "afternoon"),
-    ("மதியம்", "afternoon"), ("பிற்பகல்", "afternoon"),
-    ("evening", "evening"), ("shaam", "evening"), ("sham", "evening"), ("शाम", "evening"), ("மாலை", "evening"),
-    ("night", "evening"), ("raat", "evening"), ("रात", "evening"), ("இரவு", "evening"),
+    ("morning", "morning"), ("subah", "morning"), ("सुबह", "morning"), ("காலை", "morning"), ("afternoon", "afternoon"),
+    ("noon", "afternoon"), ("dopahar", "afternoon"), ("दोपहर", "afternoon"), ("மதியம்", "afternoon"),
+    ("பிற்பகல்", "afternoon"), ("evening", "evening"), ("shaam", "evening"), ("sham", "evening"), ("शाम", "evening"),
+    ("மாலை", "evening"), ("night", "evening"), ("raat", "evening"), ("रात", "evening"), ("இரவு", "evening"),
 )
 WEEKDAY_PHRASES = (
-    ("monday", 0), ("mon", 0), ("somvar", 0), ("सोमवार", 0), ("திங்கள்", 0),
-    ("tuesday", 1), ("tue", 1), ("tues", 1), ("mangalvar", 1), ("मंगलवार", 1), ("செவ்வாய்", 1),
-    ("wednesday", 2), ("wed", 2), ("budhvar", 2), ("बुधवार", 2), ("புதன்", 2),
-    ("thursday", 3), ("thu", 3), ("thur", 3), ("thurs", 3), ("guruvar", 3), ("गुरुवार", 3), ("வியாழன்", 3),
-    ("friday", 4), ("fri", 4), ("shukravar", 4), ("शुक्रवार", 4), ("வெள்ளி", 4),
-    ("saturday", 5), ("sat", 5), ("shanivar", 5), ("शनिवार", 5), ("சனி", 5),
-    ("sunday", 6), ("sun", 6), ("ravivar", 6), ("itwar", 6), ("रविवार", 6), ("ஞாயிறு", 6),
+    ("monday", 0), ("mon", 0), ("सोमवार", 0), ("திங்கள்", 0), ("திங்கட்", 0),
+    ("tuesday", 1), ("tue", 1), ("tues", 1), ("मंगलवार", 1), ("செவ்வாய்", 1),
+    ("wednesday", 2), ("wed", 2), ("बुधवार", 2), ("புதன்", 2),
+    ("thursday", 3), ("thu", 3), ("thur", 3), ("thurs", 3), ("गुरुवार", 3), ("வியாழன்", 3), ("வியாழக்", 3),
+    ("friday", 4), ("fri", 4), ("शुक्रवार", 4), ("வெள்ளி", 4),
+    ("saturday", 5), ("sat", 5), ("शनिवार", 5), ("சனி", 5),
+    ("sunday", 6), ("sun", 6), ("रविवार", 6), ("ஞாயிறு", 6), ("ஞாயிற்று", 6),
 )
+# Hindi weekdays in Roman letters are spelled in many ways: a stem and then var, vaar, war or waar.
+ROMAN_WEEKDAY_STEMS = {"som": 0, "mangal": 1, "budh": 2, "guru": 3, "veer": 3, "shukra": 4, "shani": 5, "ravi": 6, "it": 6}
+ROMAN_WEEKDAY = re.compile(r"(" + "|".join(ROMAN_WEEKDAY_STEMS) + r")(?:var|vaar|war|waar)")
 DAY_NUMBER = r"(?<![0-9])(3[01]|[12][0-9]|0?[1-9])(?![0-9])"
-MONTH_WORD = (
-    r"(?<![a-z])(?:january|february|march|april|may|june|july|august|september|october|november|december"
-    r"|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)(?![a-z])"
-)
+MONTH_WORD = (r"(?<![a-z])(?:january|february|march|april|may|june|july|august|september|october|november|december"
+              r"|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)(?![a-z])")
 DATE_WORD = r"(?:(?<![a-z])(?:date|tarikh)(?![a-z])|तारीख|தேதி)"
 # "2nd Cross" and "1st floor" are places, not days of the month.
 PLACE_WORDS = r"(?:cross|floor|main|block|phase|stage|road|street|lane|sector)"
@@ -92,20 +112,26 @@ DATE_PATTERNS = tuple(re.compile(pattern) for pattern in (
     DAY_NUMBER + r"\s*" + DATE_WORD,
     DATE_WORD + r"\s*[:-]?\s*" + DAY_NUMBER,
 ))
+# 28/12, 28-12 or 28.12, perhaps with a year. "4-6 pm" and "2-3 days" are ranges, not dates.
+DIGIT_DATE = re.compile(
+    r"(?<![0-9])(?<![0-9][./-])(3[01]|[12][0-9]|0?[1-9])([./-])(1[0-2]|0?[1-9])(?:\2(?:20)?[0-9]{2})?"
+    r"(?![0-9]|[./-][0-9])(?!\s*(?:am|pm|a\.m|p\.m|baje|बजे|o'clock|days?|din|hours?|ghante))"
+)
+HALF_DAY_TIME = re.compile(r"(?<![0-9:.])(1[0-2]|0?[1-9])(?:[:.][0-5][0-9])?\s*([ap])\.?m(?![a-z])")
+FULL_DAY_TIME = re.compile(r"(?<![0-9:.])([01]?[0-9]|2[0-3]):[0-5][0-9](?![0-9])")
 ANSWER_LIMIT = 120
 # A cancel word right after a negation: the customer wants to keep the order.
 KEEP_ORDER_PHRASES = ("do not cancel", "don't cancel", "dont cancel", "cancel mat", "mat cancel", "रद्द मत")
 
-WORD_SEPARATORS = re.compile(r"[\s.,!?;:()\[\]\"\-/।॥]+")
+WORD_SEPARATORS = re.compile(r"[\s.,!?？…“”;:()\[\]\"\-/।॥]+")
 TAMIL_LETTERS = re.compile(r"[\u0B80-\u0BFF]")
 DEVANAGARI_LETTERS = re.compile(r"[\u0900-\u0963\u0971-\u097F]")
 PERCENT_OFF = re.compile(r"%\s*off\b")
 PINCODE_PATTERN = re.compile(r"(?<![0-9])[0-9]{5,7}(?![0-9])")
+PINCODE_WORD = re.compile(r"(?<![a-z])pin(?:\s?code)?(?![a-z])|पिनकोड|பின்கோடு")
 SENTENCE_ENDS = re.compile(r"\. |। |\? |! |:")
-LEAD_IN = re.compile(
-    r"^\s*(?:it is|my address is|the address is|address is|full address|new address|correct address)\b[\s,:-]*",
-    re.IGNORECASE,
-)
+LEAD_IN = re.compile(r"^\s*(?:it is|my address is|the address is|address is|full address|new address|correct address)"
+                     r"\b[\s,:-]*", re.IGNORECASE)
 PINCODE_LABEL = r"(?:(?<![A-Za-z])(?:pincode|pin code|pin|पिनकोड|பின்கோடு)\s*[:-]?\s*)?"
 LANDMARK_START = re.compile(r"^(?:near|landmark|opposite|opp|behind|beside|next to)\b[\s:.-]*", re.IGNORECASE)
 LANDMARK_END = re.compile(r"\s*(?:\bke paas|के पास|के सामने|அருகில்|அருகே)$", re.IGNORECASE)
@@ -129,11 +155,38 @@ def _contains_any(text, phrases):
     return any(_contains(text, phrase) for phrase in phrases)
 
 
+def _holds(joined, phrase):
+    """Tell whether a phrase is in words that are joined by spaces, with a space at both ends."""
+    # Tamil words take endings, so a substring counts there. Hindi needs whole words: निकल holds कल.
+    return (phrase if TAMIL_LETTERS.search(phrase) else " %s " % phrase) in joined
+
+
 def _first_value(text, pairs):
-    """Return the value of the first phrase that is in the text, or None."""
+    """Return the value of the first day, slot or weekday phrase that is in the text, or None."""
+    joined = " %s " % " ".join(_words(text))
     for phrase, value in pairs:
-        if _contains(text, phrase):
+        if _holds(joined, phrase):
             return value
+    return None
+
+
+def _without_symbols(text):
+    """Drop emoji and pictographs, so that "please stop 🙏" reads like "please stop"."""
+    kept = []
+    for character in text:
+        if character in INVISIBLE:
+            continue
+        kept.append(" " if unicodedata.category(character) in ("So", "Sk") else character)
+    return "".join(kept)
+
+
+def _symbol_answer(text):
+    """Return "yes" or "no" for a message of only thumbs, ticks or crosses, else None."""
+    symbols = [character for character in text if not character.isspace() and character not in INVISIBLE + SKIN_TONES]
+    if symbols and all(character in YES_SYMBOLS for character in symbols):
+        return "yes"
+    if symbols and all(character in NO_SYMBOLS for character in symbols):
+        return "no"
     return None
 
 
@@ -156,56 +209,127 @@ def detect_language(text):
 
 def _is_address(text):
     """Tell whether a message carries an address or a pincode."""
-    if PINCODE_PATTERN.search(text):
+    numbers = PINCODE_PATTERN.findall(text)
+    if any(len(number) == 6 for number in numbers):
         return True
     if not re.search(r"[0-9]", text):
         return False
-    return len([word for word in ADDRESS_WORDS if _contains(text, word)]) >= 2
+    matched = [word for word in ADDRESS_WORDS if _contains(text, word)]
+    # 5 or 7 digits may be an order number, so they need a word that says address.
+    if numbers and (matched or PINCODE_WORD.search(text.lower())):
+        return True
+    return len(matched) >= 2
 
 
 def _is_opt_out(text):
-    """Tell whether a longer message asks us to stop writing."""
-    if _contains(text, "stop") and _contains_any(text, MESSAGING_WORDS):
-        return True
-    return _contains_any(text, OPT_OUT_PHRASES)
+    """Tell whether a message is certainly a request to stop writing."""
+    words = _words(text)
+    only_stop = (any(word in STOP_ONLY_WORDS for word in words)
+                 and all(word in STOP_ONLY_WORDS + STOP_FILLERS for word in words))
+    joined = " %s " % " ".join(words)
+    return only_stop or "unsubscribe" in words or any(_holds(joined, phrase) for phrase in STOP_PHRASES)
+
+
+def _is_stop_maybe(text):
+    """Tell whether a word for stopping and a word for messaging are both there, anywhere in the message."""
+    joined = " %s " % " ".join(_words(text))
+    return (any(_holds(joined, word) for word in MAYBE_STOP_WORDS)
+            and any(_holds(joined, word) for word in MAYBE_MESSAGING_WORDS))
+
+
+def _is_laughter(words):
+    """Tell whether a message is only "ha ha" or "haha". A single "ha" is a yes."""
+    return all(re.fullmatch(r"(?:ha)+", word) for word in words) and len("".join(words)) >= 4
+
+
+def may_confirm(text):
+    """Tell whether a message can be a yes or a no at all. A question and laughter never are."""
+    words = _words(_without_symbols(text))
+    # "is it done" is a question typed without its mark, and "ha ha ok" starts with a laugh.
+    return "?" not in text and "？" not in text and words[:1] != ["is"] and not _is_laughter(words[:2])
+
+
+def _yes_or_no(text):
+    """Return "yes" or "no" when a message says that and nothing else, or None."""
+    if not may_confirm(text):
+        return None
+    words = _words(text)
+    # "you" is a filler only in "thank you", so that "do you confirm" is not a yes.
+    words = [word for index, word in enumerate(words) if not (word == "you" and index and words[index - 1] == "thank")]
+    if any(word in NO_WORDS for word in words) and all(word in NO_WORDS + YES_WORDS + FILLER_WORDS for word in words):
+        return "no"
+    if any(word in YES_WORDS for word in words) and all(word in YES_WORDS + FILLER_WORDS for word in words):
+        return "yes"
+    return None
 
 
 def _day_of_month(text):
-    """Return the day number of a date such as "26th" or "26 Dec", or None."""
+    """Return the day number of a date such as "26th", "26 Dec" or 28/12, or None."""
     for pattern in DATE_PATTERNS:
         found = pattern.search(text.lower())
         if found:
             return int(found.group(1))
+    # An address is full of numbers such as 4/12, so digits alone count only outside one.
+    found = DIGIT_DATE.search(text.lower())
+    if found and not _is_address(text):
+        return int(found.group(1))
     return None
 
 
+def _clock_slot(text):
+    """Return the slot of a clock time such as "6 pm" or "18:00", or None."""
+    lowered = text.lower()
+    found = HALF_DAY_TIME.search(lowered)
+    if found:
+        hour = int(found.group(1)) % 12 + (12 if found.group(2) == "p" else 0)
+    else:
+        found = FULL_DAY_TIME.search(lowered)
+        if not found:
+            return None
+        hour = int(found.group(1))
+    if hour < 12:
+        return "morning"
+    return "afternoon" if hour < 17 else "evening"
+
+
+def _weekday(text):
+    """Return the weekday that a message names, where 0 is Monday, or None."""
+    value = _first_value(text, WEEKDAY_PHRASES)
+    if value is not None:
+        return value
+    for word in _words(text):
+        found = ROMAN_WEEKDAY.fullmatch(word)
+        if found:
+            return ROMAN_WEEKDAY_STEMS[found.group(1)]
+    return None
+
+
+def time_parts(text):
+    """Return the day and slot that the rules find in a text, whatever its intent."""
+    text = _without_symbols(unicodedata.normalize("NFC", text))
+    slot = _first_value(text, SLOT_PHRASES) or _clock_slot(text)
+    return {"day_offset": _first_value(text, DAY_PHRASES), "weekday": _weekday(text),
+            "day_of_month": _day_of_month(text), "slot": slot}
+
+
 def _names_a_time(text):
-    """Tell whether a message says when to come: a day, a slot, a weekday or a date."""
-    for pairs in (DAY_PHRASES, SLOT_PHRASES, WEEKDAY_PHRASES):
-        if _first_value(text, pairs) is not None:
-            return True
-    return _day_of_month(text) is not None
-
-
-def _is_bare_stop(words):
-    """Tell whether a message says only stop, perhaps with polite filler words."""
-    return "stop" in words and all(word == "stop" or word in STOP_FILLERS for word in words)
+    """Tell whether a message says when to come: a day, a slot, a weekday, a date or a clock time."""
+    return any(value is not None for value in time_parts(text).values())
 
 
 def _intent(text):
     """Pick the intent. The order of the rules matters: the first match wins."""
-    words = _words(text)
-    letters = "".join(character for character in text.lower() if character.isalnum())
-    if letters == "stop" or _is_bare_stop(words):
-        return "opt_out"
-    if any(word in YES_WORDS for word in words) and all(word in YES_WORDS + POLITE_WORDS for word in words):
-        return "yes"
-    if words and all(word in NO_WORDS for word in words):
-        return "no"
-    if _contains_any(text, ABUSE_PHRASES):
-        return "abusive"
     if _is_opt_out(text):
         return "opt_out"
+    if _is_stop_maybe(text):
+        return "stop_maybe"
+    if _is_laughter(_words(text)):
+        return "unclear"
+    answer = _yes_or_no(text)
+    if answer:
+        return answer
+    if _contains_any(text, ABUSE_PHRASES):
+        return "abusive"
     if _contains_any(text, PROMISE_PHRASES) or PERCENT_OFF.search(text.lower()):
         return "promise_request"
     if _is_address(text):
@@ -214,7 +338,7 @@ def _intent(text):
         return "rto"
     if _contains_any(text, PREPAID_PHRASES):
         return "prepaid"
-    if _contains_any(text, WHO_WORDS):
+    if _contains_any(text, OFF_TOPIC_QUESTION_WORDS):
         return "unclear"
     if _names_a_time(text):
         return "reattempt"
@@ -223,7 +347,7 @@ def _intent(text):
 
 def _has_conflict(text):
     """Tell whether the rules contradict each other, so that a second opinion is worth asking."""
-    if _contains_any(text, KEEP_ORDER_PHRASES):
+    if _contains_any(text, KEEP_ORDER_PHRASES) or (_is_stop_maybe(text) and not _is_opt_out(text)):
         return True
     matched = [_contains_any(text, RTO_PHRASES), _contains_any(text, PREPAID_PHRASES), _names_a_time(text)]
     return matched.count(True) > 1
@@ -273,7 +397,7 @@ def _parse_address(text):
 
 def answer_part(part, text):
     """Read a message as the answer to our question for one address part, or return None."""
-    text = unicodedata.normalize("NFC", text)
+    text = _without_symbols(unicodedata.normalize("NFC", text))
     pincodes = PINCODE_PATTERN.findall(text)
     if part == "pincode":
         return pincodes[0] if pincodes else None
@@ -290,14 +414,13 @@ def answer_part(part, text):
 def understand(text):
     """Return the intent, language and details of one message. It depends on the text only."""
     text = unicodedata.normalize("NFC", text)
-    result = {"intent": _intent(text), "language": detect_language(text), "day_offset": None, "slot": None,
-              "line1": None, "landmark": None, "pincode": None, "weekday": None, "day_of_month": None,
+    symbol_answer = _symbol_answer(text)
+    text = _without_symbols(text)
+    result = {"intent": symbol_answer or _intent(text), "language": detect_language(text), "day_offset": None,
+              "slot": None, "line1": None, "landmark": None, "pincode": None, "weekday": None, "day_of_month": None,
               "conflict": _has_conflict(text)}
     if result["intent"] == "address":
         result.update(_parse_address(text))
-    if result["intent"] == "reattempt":
-        result["day_offset"] = _first_value(text, DAY_PHRASES)
-        result["slot"] = _first_value(text, SLOT_PHRASES)
-        result["weekday"] = _first_value(text, WEEKDAY_PHRASES)
-        result["day_of_month"] = _day_of_month(text)
+    if result["intent"] in ("reattempt", "stop_maybe"):
+        result.update(time_parts(text))
     return result

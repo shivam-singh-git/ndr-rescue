@@ -274,6 +274,64 @@ class AgentWithLlmTest(unittest.TestCase):
         self.assertEqual(self.say("leave me alone"), [])
         self.assertTrue(self.tms.shipment("AWB1")["opted_out"])
 
+    def test_stop_maybe_that_the_llm_calls_a_stop(self):
+        """The second opinion opts the customer out."""
+        self.answer = llm_result("opt_out")
+        self.say("Too many messages, stop")
+        self.assertTrue(self.tms.shipment("AWB1")["opted_out"])
+
+    def test_stop_maybe_that_the_llm_calls_a_reattempt(self):
+        """The rules still own the day and the slot."""
+        self.answer = llm_result("reattempt", 3, "morning")
+        self.say("phone band tha, kal shaam whatsapp karna")
+        self.assertEqual(self.pending(), ("2026-12-22", "evening"))
+        self.assertFalse(self.tms.shipment("AWB1")["opted_out"])
+
+    def test_stop_maybe_is_not_confirmed_by_the_llm(self):
+        """A yes, a no or unclear of the model gives the hint and leaves the return waiting."""
+        self.say("Cancel it.")
+        for intent in ("yes", "no", "unclear"):
+            self.answer = llm_result(intent)
+            self.assertIn("STOP", self.say("I don't want your messages")[0]["text"])
+            self.assertEqual(self.agent.conversation(self.conversation_id)["pending"], {"kind": "rto"})
+        self.assertNotEqual(self.tms.shipment("AWB1")["status"], "RTO_CONFIRMED")
+
+    def pending(self):
+        """Return the proposed date and slot."""
+        pending = self.agent.conversation(self.conversation_id)["pending"]
+        return pending["date"], pending["slot"]
+
+    def test_llm_fills_only_the_missing_slot(self):
+        """One call, and the day of the rules stays."""
+        self.answer = llm_result("reattempt", 3, "morning")
+        self.say("come tomorrow after office hours")
+        self.assertEqual((self.pending(), len(self.calls)), (("2026-12-22", "morning"), 1))
+
+    def test_another_answer_does_not_overrule_a_reattempt(self):
+        """The default slot is used."""
+        self.answer = llm_result("rto")
+        self.say("tomorrow")
+        self.assertEqual(self.pending(), ("2026-12-22", "evening"))
+
+    def test_rules_own_the_time_of_a_conflicting_message(self):
+        """The LLM names the wish, the rules name the day."""
+        self.answer = llm_result("reattempt", 2, "morning")
+        self.say("do not cancel, come tomorrow evening")
+        self.assertEqual(self.pending(), ("2026-12-22", "evening"))
+
+    def test_llm_yes_never_confirms_a_question_or_laughter(self):
+        """Nothing is written."""
+        self.say("cancel it")
+        self.answer = llm_result("yes")
+        self.say("you sure about that?")
+        self.say("ha ha")
+        self.assertNotEqual(self.tms.shipment("AWB1")["status"], "RTO_CONFIRMED")
+
+    def test_prompt_explains_clock_times(self):
+        """The slot limits and the after-work words are in the prompt."""
+        for words in ("17:00", "12:00", "after office", "at night"):
+            self.assertIn(words, llm.SYSTEM_PROMPT)
+
     def test_calls_are_stored_and_counted(self):
         """Failed calls are rows too, and the cost is summed."""
         self.say("hmm")

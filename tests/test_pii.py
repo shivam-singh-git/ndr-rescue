@@ -26,3 +26,13 @@ class PiiTest(unittest.TestCase):
         """Spaces do not change the hash."""
         self.assertEqual(pii.hash_phone("98765 43210"), pii.hash_phone("9876543210"))
         self.assertEqual(len(pii.hash_phone("9876543210")), 64)
+
+    def test_hash_uses_the_last_ten_digits_and_the_tenant(self):
+        """One phone however it is written, but each tenant on its own."""
+        self.assertEqual(pii.hash_phone("+91 98111 11111", "t"), pii.hash_phone("09811111111", "t"))
+        self.assertNotEqual(pii.hash_phone("9811111111", "t"), pii.hash_phone("9811111111", "u"))
+
+    def test_log_id(self):
+        """Short, and not a part of the id."""
+        self.assertEqual(len(pii.log_id("c0123456789abcdef")), 8)
+        self.assertNotIn(pii.log_id("c0123456789abcdef"), "c0123456789abcdef")

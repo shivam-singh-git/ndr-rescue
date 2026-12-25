@@ -59,6 +59,8 @@ Allowed intents:
 
 day_offset is 0 for today, 1 for tomorrow, up to 3. weekday is 0 for Monday to 6 for Sunday.
 day_of_month is 1 to 31. slot is morning, afternoon or evening. Every value you do not know is null.
+A clock time gives the slot: before 12:00 is morning, 12:00 to 16:59 is afternoon, 17:00 and later is evening.
+"after work", "after office" and "at night" mean evening.
 
 Examples (message -> answer):
 "someone will be home after office hours tomorrow" ->
