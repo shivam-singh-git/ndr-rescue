@@ -65,6 +65,22 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(len(self.view()["messages"]), 1)
         self.assertEqual(len(again["messages"]), 1)
 
+    def test_start_with_ndr_creates_without_a_tms_call(self):
+        """The caller's item is enough, and only the first call reports created."""
+        calls_before = len(self.tms.requests)
+        first = self.agent.start_with_ndr(ndr(9, "9833333333"), "test-key")
+        again = self.agent.start_with_ndr(ndr(9, "9833333333"), "test-key")
+        self.assertEqual(len(self.tms.requests), calls_before)
+        self.assertEqual(set(first), {"conversation_id", "messages", "created"})
+        self.assertTrue(first["created"])
+        self.assertFalse(again["created"])
+        self.assertEqual(again["conversation_id"], first["conversation_id"])
+        self.assertEqual(len(again["messages"]), 1)
+
+    def test_start_returns_only_id_and_messages(self):
+        """The created flag stays out of the answer of start."""
+        self.assertEqual(set(self.agent.start("AWB1", "test-key")), {"conversation_id", "messages"})
+
     def test_language_by_city_and_unknown_reason(self):
         """Chennai without a preference gets Tamil."""
         started = self.agent.start("AWB3", "test-key")

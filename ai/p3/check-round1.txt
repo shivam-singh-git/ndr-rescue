@@ -1,0 +1,92 @@
+poll ended early: INTERNAL
+ok   file exists: tests/test_web.py
+ok   file exists: tests/test_metrics.py
+ok   file exists: tests/test_poller.py
+ok   app/web.py has at most 340 lines
+ok   app/web.py imports only the standard library and flask
+ok   app/web.py has no async code
+ok   app/web.py keeps every function to 40 lines
+ok   app/web.py gives every class and function a docstring
+ok   app/metrics.py has at most 100 lines
+ok   app/metrics.py imports only the standard library and flask
+ok   app/metrics.py has no async code
+ok   app/metrics.py keeps every function to 40 lines
+ok   app/metrics.py gives every class and function a docstring
+ok   app/poller.py has at most 110 lines
+ok   app/poller.py imports only the standard library and flask
+ok   app/poller.py has no async code
+ok   app/poller.py keeps every function to 40 lines
+ok   app/poller.py gives every class and function a docstring
+ok   app/main.py has at most 110 lines
+ok   app/main.py imports only the standard library and flask
+ok   app/main.py has no async code
+ok   app/main.py keeps every function to 40 lines
+ok   app/main.py gives every class and function a docstring
+ok   app/agent.py has at most 560 lines
+ok   app/agent.py imports only the standard library and flask
+ok   app/agent.py has no async code
+ok   app/agent.py keeps every function to 40 lines
+ok   app/agent.py gives every class and function a docstring
+ok   hooks off: start answers 404
+ok   hooks off: message answers 404
+ok   GET /healthz answers 200 {ok: true}
+ok   start hook: 200 with exactly conversation_id and messages [{text}]
+ok   message hook: 200 with exactly messages [{text}]
+ok   message hook: the TMS write is done when the hook answers
+ok   start hook: a missing awb is 400 BAD_REQUEST
+ok   start hook: an empty key is 400 BAD_REQUEST
+ok   start hook: a body that is not JSON is 400 BAD_REQUEST
+ok   start hook: a JSON list is 400 BAD_REQUEST
+ok   start hook: an unknown AWB is 404 NDR_NOT_FOUND
+ok   start hook: a wrong TMS key is 401 TMS_UNAUTHORIZED
+ok   message hook: an unknown conversation is 404 CONVERSATION_NOT_FOUND
+ok   message hook: an empty text is 400 BAD_REQUEST
+ok   start hook: a TMS that is down is 502 TMS_UNAVAILABLE
+ok   console without login: GET /api/console/conversations is 401 UNAUTHORIZED
+ok   console without login: GET /api/console/metrics is 401 UNAUTHORIZED
+ok   console without login: GET /api/console/conversations/<id> is 401 UNAUTHORIZED
+ok   console without login: POST /api/console/conversations/<id>/takeover is 401 UNAUTHORIZED
+ok   console without login: POST /api/console/test-ndr is 401 UNAUTHORIZED
+ok   login with a wrong password is 401 UNAUTHORIZED
+ok   login with the right password is 200 and sets an HttpOnly cookie
+ok   metrics: 4 conversations, 3 resolved, 1 rescued (25.0%), median 20.0 minutes
+ok   metrics: by_outcome and by_state
+ok   list: all four conversations
+ok   list: the state filter works
+ok   view: messages, events and the chat link
+ok   view: no API key in the answer
+ok   view: an unknown id is 404
+ok   takeover: 200 {state: human}
+ok   a desk message is stored with sender human
+ok   handback: 200 {state: open}
+ok   chat: GET gives brand, state and the messages with their senders
+ok   chat: an unknown id is 404 CONVERSATION_NOT_FOUND
+ok   chat: POST gives the agent's replies
+ok   chat: a text over 1000 characters is 400 BAD_REQUEST
+ok   chat: an empty text is 400 BAD_REQUEST
+ok   test-ndr: 201 with conversation_id, a DLVS awb and the chat link
+ok   test-ndr: the conversation exists
+ok   test-ndr without a demo key is 400 NO_DEMO_KEY
+ok   poll without a demo key is 400 NO_DEMO_KEY
+ok   logout: 200
+ok   after logout the console is closed again
+ok   tick without a token is 403 FORBIDDEN
+ok   tick with a wrong token is 403 FORBIDDEN
+ok   poll without a token is 403 FORBIDDEN
+ok   tick: 200 with reminders and handed_to_ops
+ok   poll: a TMS error ends the poll quietly with an error field
+ok   poll: the first poll starts exactly poll_max_new conversations
+ok   poll: after enough polls every NDR has exactly one conversation
+ok   poll: a later poll starts nothing new
+ok   tick: after 30 minutes of silence every open conversation gets its one reminder
+ok   no key, password, token, name or address in any log line
+ok   app.main builds a Flask app from the environment
+ok   app.main refuses to start without CONSOLE_PASSWORD and names it
+ok   .env.example lists every variable
+ok   requirements.txt has flask, gunicorn and psycopg
+ok   piece P2 still passes its own checks (only its 520-line cap on agent.py may fail)
+ok   unit tests: the run passes
+ok   unit tests: at least 85 tests in total
+ok   unit tests: the run takes under 60 seconds
+
+CHECK: PASS

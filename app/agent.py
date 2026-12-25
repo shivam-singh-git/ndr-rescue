@@ -105,14 +105,23 @@ class Agent:
         item = self.tms_for_key(tms_api_key).get_ndr(awb)
         if item is None:
             raise NdrNotFound(awb)
+        started = self.start_with_ndr(item, tms_api_key)
+        return {"conversation_id": started["conversation_id"], "messages": started["messages"]}
+
+    def start_with_ndr(self, ndr, tms_api_key):
+        """Do what start does for an NDR item the caller already has, which saves a TMS call.
+
+        `created` is true only when this call made the conversation.
+        """
         tenant = pii.tenant_id(tms_api_key)
         self._api_keys[tenant] = tms_api_key
         db.save_tenant_key(self.database, tenant, tms_api_key, self._timestamp())
         with self._start_lock:
-            row = db.find_conversation(self.database, tenant, item["ndr_id"])
+            row = db.find_conversation(self.database, tenant, ndr["ndr_id"])
             if row is None:
-                return self._create(tenant, item)
-            return {"conversation_id": row["id"], "messages": db.agent_messages(self.database, row["id"])}
+                return dict(self._create(tenant, ndr), created=True)
+            messages = db.agent_messages(self.database, row["id"])
+            return {"conversation_id": row["id"], "messages": messages, "created": False}
 
     def _create(self, tenant, item):
         """Store a new conversation and send the opener unless the customer opted out."""
