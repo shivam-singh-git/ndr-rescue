@@ -108,6 +108,16 @@ def last_message(database, conversation_id):
         (conversation_id,))
 
 
+def silent_conversations(database, before):
+    """Return the ids of the waiting conversations whose latest message is ours, sent at or before `before`."""
+    rows = database.query(
+        "SELECT conversations.id FROM conversations JOIN messages ON messages.conversation_id = conversations.id "
+        "WHERE conversations.state IN ('open', 'awaiting_confirmation') "
+        "AND messages.sequence = (SELECT MAX(sequence) FROM messages WHERE conversation_id = conversations.id) "
+        "AND messages.sender = 'agent' AND messages.at <= ?", (before,))
+    return [row["id"] for row in rows]
+
+
 def pending_text(stored, action):
     """Return the pending action as text. Its Idempotency-Key stays only while the action stays the same."""
     before = json.loads(stored or "null") or {}

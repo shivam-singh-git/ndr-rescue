@@ -119,6 +119,11 @@ class Agent:
         """Return the time as ISO-8601 UTC text, which sorts in time order."""
         return self.now().astimezone(datetime.timezone.utc).isoformat(timespec="microseconds")
 
+    def _moment_before(self, seconds):
+        """Return the time that many seconds ago, in the same text form."""
+        moment = self.now() - datetime.timedelta(seconds=seconds)
+        return moment.astimezone(datetime.timezone.utc).isoformat(timespec="microseconds")
+
     def _row(self, conversation_id):
         """Read one conversation or raise ConversationNotFound."""
         row = self.database.one("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
@@ -649,8 +654,7 @@ class Agent:
 
     def _finish_interrupted_writes(self):
         """Carry out what a customer confirmed just before the process died."""
-        moment = self.now() - datetime.timedelta(seconds=INTERRUPTED_AFTER_SECONDS)
-        before = moment.astimezone(datetime.timezone.utc).isoformat(timespec="microseconds")
+        before = self._moment_before(INTERRUPTED_AFTER_SECONDS)
         for write in db.stale_writes(self.database, before):
             with self._lock_for(write["conversation_id"]):
                 row = self._row(write["conversation_id"])
@@ -676,10 +680,11 @@ class Agent:
         self._repeat_opt_outs()
         self._finish_interrupted_writes()
         counts = {"reminders": 0, "handed_to_ops": 0}
-        rows = self.database.query("SELECT id FROM conversations WHERE state IN ('open', 'awaiting_confirmation')")
-        for found in rows:
-            with self._lock_for(found["id"]):
-                done = self._tick_one(self._row(found["id"]))
+        # A first sieve only: nothing can be due before the shorter wait is over. _tick_one decides.
+        shortest = min(self.settings["reminder_after_seconds"], self.settings["handoff_after_seconds"])
+        for conversation_id in db.silent_conversations(self.database, self._moment_before(shortest)):
+            with self._lock_for(conversation_id):
+                done = self._tick_one(self._row(conversation_id))
             if done:
                 counts[done] += 1
         return counts

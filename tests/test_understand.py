@@ -286,9 +286,13 @@ class UnderstandTest(unittest.TestCase):
         self.check_keeps_order("don`t cancel", "don‘t cancel", "don′t cancel", "don´t cancel")
 
     def test_not_wanting_it_cancelled_keeps_the_order(self):
-        """It holds "don't want it", but is not about the order."""
-        self.check_keeps_order("I don't want it cancelled", "I do not want it cancelled",
-                               "I don't want this cancelled", "I don't want it to be cancelled")
+        """The "no" of "don't want" counts, whatever stands between it and the cancel word."""
+        self.check_keeps_order("I don't want it cancelled", "I do not want this cancelled",
+                               "I don't want this order cancelled", "I dont want it to be canceled")
+
+    def test_not_wanting_it_and_cancel_it_is_unsure(self):
+        """Accepted on purpose: it is no longer a plain return."""
+        self.check_details("I don't want it, cancel it", intent="unclear", conflict=True)
 
     def test_a_refusal_of_the_order_is_still_a_return(self):
         """Its "no" does not count."""

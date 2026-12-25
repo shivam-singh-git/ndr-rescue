@@ -68,8 +68,10 @@ MAYBE_MESSAGING_WORDS = (
     "message", "messages", "messaging", "msg", "msgs", "sms", "whatsapp", "text", "texts", "texting", "मैसेज",
     "मेसेज", "संदेश", "एसएमएस", "மெசேஜ்", "செய்தி", "எஸ்எம்எஸ்",
 )
-PROMISE_PHRASES = ("discount", "refund", "cashback", "cash back", "money back", "free delivery", "chhoot", "छूट",
-                   "रिफंड", "डिस्काउंट", "कैशबैक", "தள்ளுபடி", "பணம் திரும்ப")
+PROMISE_PHRASES = (
+    "discount", "refund", "cashback", "cash back", "money back", "free delivery", "chhoot", "छूट", "रिफंड", "डिस्काउंट",
+    "कैशबैक", "தள்ளுபடி", "பணம் திரும்ப",
+)
 ADDRESS_WORDS = ("flat", "house", "plot", "lane", "sector", "colony", "nagar", "road", "street", "apartment",
                  "apartments", "block", "cross", "near", "landmark", "pincode", "पता", "पिनकोड", "முகவரி", "பின்கோடு")
 RTO_PHRASES = (
@@ -89,10 +91,11 @@ DAY_PHRASES = (
     ("tomorrow", 1), ("tmrw", 1), ("kal", 1), ("कल", 1), ("நாளை", 1),
 )
 SLOT_PHRASES = (
-    ("morning", "morning"), ("subah", "morning"), ("सुबह", "morning"), ("காலை", "morning"), ("afternoon", "afternoon"),
-    ("noon", "afternoon"), ("dopahar", "afternoon"), ("दोपहर", "afternoon"), ("மதியம்", "afternoon"),
-    ("பிற்பகல்", "afternoon"), ("evening", "evening"), ("shaam", "evening"), ("sham", "evening"), ("शाम", "evening"),
-    ("மாலை", "evening"), ("night", "evening"), ("raat", "evening"), ("रात", "evening"), ("இரவு", "evening"),
+    ("morning", "morning"), ("subah", "morning"), ("सुबह", "morning"), ("காலை", "morning"),
+    ("afternoon", "afternoon"), ("noon", "afternoon"), ("dopahar", "afternoon"), ("दोपहर", "afternoon"),
+    ("மதியம்", "afternoon"), ("பிற்பகல்", "afternoon"),
+    ("evening", "evening"), ("shaam", "evening"), ("sham", "evening"), ("शाम", "evening"), ("மாலை", "evening"),
+    ("night", "evening"), ("raat", "evening"), ("रात", "evening"), ("இரவு", "evening"),
 )
 WEEKDAY_PHRASES = (
     ("monday", 0), ("mon", 0), ("सोमवार", 0), ("திங்கள்", 0), ("திங்கட்", 0),
@@ -137,14 +140,11 @@ CANCEL_NO_WORDS = (
 REFUSAL_PHRASES = (
     "never ordered", "not ordered", "did not order", "didn't order", "didnt order", "order hi nahi kiya",
     "order nahi kiya", "order nhi kiya", "nahi chahiye", "nahi chahie", "nahi chaiye", "nhi chahiye", "nahin chahiye",
-    "nahi lena", "nahi leni", "nahi lene", "nhi lena", "don't want it", "dont want it", "do not want it",
-    "don't want this", "dont want this", "do not want this", "not interested", "नहीं चाहिए", "नहीं चाहिये",
-    "नही चाहिए", "नहीं लेना", "नहीं लेनी", "नहीं लेने", "ऑर्डर नहीं किया", "आर्डर नहीं किया",
+    "nahi lena", "nahi leni", "nahi lene", "nhi lena", "not interested", "नहीं चाहिए", "नहीं चाहिये", "नही चाहिए",
+    "नहीं लेना", "नहीं लेनी", "नहीं लेने", "ऑर्डर नहीं किया", "आर्डर नहीं किया",
 )
-# These keep the order as they stand. A refusal phrase would hide the "no" of the English ones.
-KEEP_PHRASES = ("ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாத", "ரத்து வேண்டாம்", "ரத்து பண்ண வேண்டாம்", "ரத்து பண்ணாத") + tuple(
-    no + " want " + rest for no in ("don't", "dont", "do not")
-    for rest in ("it cancelled", "this cancelled", "it canceled", "this canceled", "it to be cancelled"))
+# These keep the order as they stand.
+KEEP_PHRASES = ("ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாத", "ரத்து வேண்டாம்", "ரத்து பண்ண வேண்டாம்", "ரத்து பண்ணாத")
 
 WORD_SEPARATORS = re.compile(r"[\s.,!?？…“”;:()\[\]\"\-/।॥]+")
 TAMIL_LETTERS = re.compile(r"[\u0B80-\u0BFF]")
@@ -421,18 +421,25 @@ def _address_clause(text):
     return clause
 
 
+def _clause_parts(clause, pincode):
+    """Split the clause at commas and take the pincode and its label out."""
+    parts = []
+    for part in clause.split(","):
+        if pincode and pincode in part:
+            part = re.sub(PINCODE_LABEL + pincode, "", part, flags=re.IGNORECASE)
+        part = part.strip(" .:-।!?")
+        if part:
+            parts.append(part)
+    return parts
+
+
 def _parse_address(text):
     """Return line1, landmark and pincode. It is code only, so an address never goes to an LLM."""
     pincodes = PINCODE_PATTERN.findall(text)
     pincode = pincodes[-1] if pincodes else None
     landmark = None
     other_parts = []
-    for part in _address_clause(text).split(","):
-        if pincode and pincode in part:
-            part = re.sub(PINCODE_LABEL + pincode, "", part, flags=re.IGNORECASE)
-        part = part.strip(" .:-।!?")
-        if not part:
-            continue
+    for part in _clause_parts(_address_clause(text), pincode):
         marker = LANDMARK_START if LANDMARK_START.search(part) else LANDMARK_END
         if landmark is None and marker.search(part):
             landmark = marker.sub("", part).strip() or None

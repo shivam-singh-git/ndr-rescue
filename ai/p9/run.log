@@ -118,3 +118,4 @@ backgrounded · edd3fd07 · ndr-p9-verifier8
   claude stop edd3fd07      stop this session
 2026-12-25 16:26:48 round 8: verifier ended (0 done, 1 timeout, 2 blocked): 0
 2026-12-25 16:26:48 round 8: VERDICT: PASS
+2026-12-25 16:26:48 committed: d7b5e67 Plain cancel requests are understood again; do not cancel withdraws a return in every state

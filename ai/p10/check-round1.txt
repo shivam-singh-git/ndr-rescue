@@ -1,0 +1,40 @@
+ok   app/db.py has at most 310 lines
+ok   app/agent.py has at most 810 lines
+ok   app/understand.py has at most 500 lines
+ok   tick uses the sieve
+ok   understand: "I don't want it cancelled" is not a plain return
+ok   understand: 'I do not want this cancelled' is not a plain return
+ok   understand: "I don't want this order cancelled" is not a plain return
+ok   understand: 'I dont want it to be canceled' is not a plain return
+ok   understand: 'do not cancel' is not a plain return
+ok   understand: 'cancel mat karo' is not a plain return
+ok   understand: 'Cancel? Nahi karna' is not a plain return
+ok   understand: 'ரத்து செய்ய வேண்டாம்' is not a plain return
+ok   understand: "I don't want it, cancel it" is not a plain return
+ok   understand: 'Cancel. Nahi chahiye' is still a return
+ok   understand: 'I never ordered this. Cancel it.' is still a return
+ok   understand: 'Maine order hi nahi kiya. Cancel karo' is still a return
+ok   understand: 'cancel nahi lena' is still a return
+ok   no refusal phrase speaks of wanting
+ok   KEEP_PHRASES holds the five Tamil phrases only
+ok   the helper _clause_parts is back
+ok   an address is still read as before
+ok   silent_conversations returns a list of ids
+ok   it lists the chats that are silent since the start
+ok   a chat that waits for a yes is listed once it is silent long enough
+ok   nothing is listed before the first message
+ok   nothing due after 10 minutes
+ok   a tick with nothing due runs at most 6 statements for 30 open chats
+ok   after 31 minutes the 27 silent chats get their reminder
+ok   that tick runs at most 6 + 12 * 27 statements
+ok   a second tick at the same moment does nothing, cheaply
+ok   after 51 minutes the 3 chats that wrote at minute 20 get theirs
+ok   after 92 minutes the 27 go to the desk
+ok   after 112 minutes the last 3 go to the desk
+ok   later ticks have nothing left and stay cheap
+ok   all 30 chats ended with the desk
+ok   ai/p9/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+ok   unit tests: at least 330 tests in total
+
+CHECK: PASS

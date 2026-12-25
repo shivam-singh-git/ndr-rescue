@@ -5,6 +5,7 @@ import threading
 import unittest
 from unittest import mock
 
+from app import db
 from app.agent import Agent, ConversationNotFound, NdrNotFound
 from app.db import Database
 from app.tms_client import RateLimiter, TmsClient, TmsError
@@ -384,6 +385,63 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(self.wait(60), {"reminders": 0, "handed_to_ops": 0})
         self.assertEqual(self.wait(3600), {"reminders": 0, "handed_to_ops": 1})
         self.assertEqual(self.view()["outcome"], "no_reply")
+
+    def listed(self):
+        """Return what the sieve of the tick finds when it is asked at this moment."""
+        before = self.moment - datetime.timedelta(seconds=1800)
+        return db.silent_conversations(self.agent.database, before.isoformat(timespec="microseconds"))
+
+    def test_a_chat_that_is_not_yet_due_is_not_listed(self):
+        """One second early."""
+        self.assertEqual(self.wait(1799), {"reminders": 0, "handed_to_ops": 0})
+        self.assertEqual(self.listed(), [])
+
+    def test_a_chat_due_for_its_reminder_is_listed(self):
+        """Exactly at the moment."""
+        self.moment += datetime.timedelta(seconds=1800)
+        self.assertEqual(self.listed(), [self.conversation_id])
+        self.assertEqual(self.agent.tick(), {"reminders": 1, "handed_to_ops": 0})
+
+    def test_a_chat_due_for_the_hand_over(self):
+        """The sieve lists it after the shorter wait, and the hand-over still takes the longer one."""
+        self.wait(1800)
+        self.assertEqual(self.wait(3599), {"reminders": 0, "handed_to_ops": 0})
+        self.assertEqual(self.listed(), [self.conversation_id])
+        self.assertEqual(self.wait(1), {"reminders": 0, "handed_to_ops": 1})
+
+    def test_a_chat_where_the_customer_wrote_last_is_not_listed(self):
+        """A message during a take over gets no answer."""
+        self.agent.take_over(self.conversation_id)
+        self.say("hello")
+        self.agent.hand_back(self.conversation_id)
+        self.assertEqual(self.wait(7200), {"reminders": 0, "handed_to_ops": 0})
+        self.assertEqual(self.listed(), [])
+
+    def test_a_chat_that_awaits_a_yes_is_listed(self):
+        """It gets its reminder like an open one."""
+        self.say("tomorrow evening")
+        self.assertEqual(self.view()["state"], "awaiting_confirmation")
+        self.assertEqual(self.wait(1800), {"reminders": 1, "handed_to_ops": 0})
+        self.assertEqual(self.listed(), [])
+
+    def test_a_chat_of_the_desk_is_not_listed(self):
+        """The state needs_human is not looked at."""
+        self.say("hello", "hello", "hello")
+        self.assertEqual(self.view()["state"], "needs_human")
+        self.assertEqual(self.wait(7200), {"reminders": 0, "handed_to_ops": 0})
+        self.assertEqual(self.listed(), [])
+
+    def test_the_statements_of_a_tick_with_many_open_chats(self):
+        """Few when nothing is due, and a bounded number for each due chat."""
+        for number in range(10, 30):
+            self.agent.start_with_ndr(ndr(number, "98000000%d" % number), "test-key")
+        database = self.agent.database
+        with mock.patch.object(database, "_run", wraps=database._run) as run:
+            self.assertEqual(self.wait(60), {"reminders": 0, "handed_to_ops": 0})
+            self.assertLessEqual(run.call_count, 6)
+            run.reset_mock()
+            self.assertEqual(self.wait(1800), {"reminders": 21, "handed_to_ops": 0})
+            self.assertLessEqual(run.call_count, 6 + 12 * 21)
 
     def test_takeover(self):
         """The agent is silent until handed back."""
