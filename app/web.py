@@ -294,7 +294,8 @@ def _register_scheduler(app, agent, settings):
         """Start conversations for new NDRs of the demo tenant."""
         api_key = _demo_key(settings)
         result = poll_new_ndrs(agent, agent.tms_for_key(api_key), api_key, cursor,
-                               max_new=settings["poll_max_new"], max_pages=settings["poll_max_pages"])
+                               max_new=settings["poll_max_new"], max_pages=settings["poll_max_pages"],
+                               brands=settings.get("pilot_brands", ()))
         return flask.jsonify(result)
 
 

@@ -288,7 +288,7 @@ class AgentTest(unittest.TestCase):
     def test_another_intent_is_not_an_answer(self):
         """A clear wish wins over the open question."""
         self.say("12 MG Road, 560038", "cancel it")
-        self.assertEqual(self.view()["pending"], {"kind": "rto"})
+        self.assertEqual(self.view()["pending"], {"kind": "rto", "confirm_open": True})
 
     def test_weekday_and_date(self):
         """Both become a date, and a Sunday moves."""
@@ -428,14 +428,15 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(self.view()["state"], "closed")
 
     def test_stop_maybe_gets_a_hint_and_changes_nothing(self):
-        """No opt-out, the proposal stays, and the hints do not count as unclear messages."""
+        """No opt-out, the proposal stays but is no longer open, and the hints do not count as unclear messages."""
         self.say("tomorrow evening")
         before = self.view()["pending"]
         for _ in range(3):
             replies_sent = self.say("Too many messages, stop")
         self.assertEqual(len(replies_sent), 1)
         self.assertIn("STOP", replies_sent[0])
-        self.assertEqual((self.view()["state"], self.view()["pending"]), ("awaiting_confirmation", before))
+        closed = dict(before, confirm_open=False)
+        self.assertEqual((self.view()["state"], self.view()["pending"]), ("awaiting_confirmation", closed))
         self.assertFalse(self.tms.shipment("AWB1")["opted_out"])
 
     def test_stop_maybe_after_a_booking_stays_resolved(self):
@@ -547,12 +548,54 @@ class AgentTest(unittest.TestCase):
         self.wait(172800)
         self.assertEqual((self.view()["state"], self.view()["outcome"]), ("needs_human", "handed_to_ops"))
 
-    def test_tick_finishes_the_write_after_small_talk(self):
-        """A redirect asks nothing new."""
+    def test_tick_waits_after_small_talk_that_got_the_question_again(self):
+        """We asked once more, so the write needs a new yes, and that yes books once."""
         self.crash_after_write_call("tomorrow evening", "yes")
+        self.moment += datetime.timedelta(seconds=1)
         self.say("hello")
         self.wait(300)
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 0)
+        self.say("yes")
         self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 1)
+
+    def test_a_yes_after_the_hint_asks_again(self):
+        """The yes may answer the hint, so only the next one counts."""
+        self.say("cancel it", "message nahi chahiye")
+        self.assertIn("delivery cancel karke", self.say("haan")[0])  # The hint switched to Hinglish.
+        self.assertNotEqual(self.tms.shipment("AWB1")["status"], "RTO_CONFIRMED")
+        self.say("haan")
+        self.assertEqual(self.tms.shipment("AWB1")["status"], "RTO_CONFIRMED")
+
+    def test_an_unclear_message_gets_the_question_again(self):
+        """Not the redirect text."""
+        question = self.say("cancel it")
+        self.assertEqual(self.say("do you confirm?"), question)
+        self.assertEqual(self.view()["state"], "awaiting_confirmation")
+
+    def test_the_third_unclear_answer_goes_to_the_desk(self):
+        """Asking again still counts."""
+        self.say("cancel it", "hmm", "hmm", "hmm")
+        self.assertEqual(self.view()["state"], "needs_human")
+
+    def test_the_question_is_open_until_another_text_is_sent(self):
+        """A confirmation question opens it, the hint closes it."""
+        self.say("cancel it")
+        self.assertTrue(self.view()["pending"]["confirm_open"])
+        self.say("message nahi chahiye")
+        self.assertFalse(self.view()["pending"]["confirm_open"])
+
+    def test_a_reminder_keeps_the_question_open(self):
+        """The yes after it books."""
+        self.say("tomorrow evening")
+        self.wait(1800)
+        self.say("yes")
+        self.assertEqual(self.booked("REATTEMPT_SCHEDULED"), 1)
+
+    def test_do_not_cancel_offers_no_return(self):
+        """The yes after it writes nothing."""
+        self.say("cancel mat karo", "Yes, correct")
+        self.assertNotEqual(self.tms.shipment("AWB1")["status"], "RTO_CONFIRMED")
+        self.assertIsNone(self.view()["pending"])
 
     def test_tick_waits_for_a_yes_to_a_new_question(self):
         """The same proposal was made again."""

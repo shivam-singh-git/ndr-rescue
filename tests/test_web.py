@@ -251,8 +251,14 @@ class SchedulerTest(WebTestCase):
         """AWB1 already has a conversation, and a second poll finds nothing new."""
         first = self.client.post("/internal/poll", headers=TOKEN_HEADER).get_json()
         second = self.client.post("/internal/poll", headers=TOKEN_HEADER).get_json()
-        self.assertEqual(first, {"seen": 2, "started": 1, "skipped": 0, "page": 1})
-        self.assertEqual(second, {"seen": 2, "started": 0, "skipped": 0, "page": 1})
+        self.assertEqual(first, {"seen": 2, "started": 1, "skipped": 0, "other_brand": 0, "page": 1})
+        self.assertEqual(second, {"seen": 2, "started": 0, "skipped": 0, "other_brand": 0, "page": 1})
+
+    def test_poll_uses_the_pilot_brands(self):
+        """A brand outside the pilot gets no conversation."""
+        client = self.make_client(pilot_brands=("boAt",))
+        answer = client.post("/internal/poll", headers=TOKEN_HEADER).get_json()
+        self.assertEqual((answer["started"], answer["other_brand"]), (0, 2))
 
     def test_health_without_the_z(self):
         """Cloud Run keeps some paths that end in z."""
@@ -323,6 +329,16 @@ class HardeningWebTest(WebTestCase):
 
 class MainTest(unittest.TestCase):
     """The app built from environment variables."""
+
+    def test_pilot_brands_are_split_at_commas(self):
+        """Spaces around a name and empty names are dropped."""
+        environment = {"DATABASE_URL": "sqlite:///:memory:", "CONSOLE_PASSWORD": "p", "SECRET_KEY": "s",
+                       "INTERNAL_TOKEN": "t"}
+        with mock.patch.dict("os.environ", environment, clear=True):
+            from app.main import _web_settings
+        settings = _web_settings(dict(environment, PILOT_BRANDS=" Plum , boAt,, "))
+        self.assertEqual(settings["pilot_brands"], ("Plum", "boAt"))
+        self.assertEqual(_web_settings(environment)["pilot_brands"], ())
 
     def test_values_from_the_environment_are_stripped(self):
         """A secret store often adds a line break."""

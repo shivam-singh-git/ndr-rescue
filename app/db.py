@@ -1,8 +1,11 @@
 """A small database layer that runs the same SQL on SQLite and PostgreSQL."""
 
 import json
+import logging
 import sqlite3
 import threading
+
+logger = logging.getLogger("db")
 
 SQLITE_PREFIX = "sqlite:///"
 SCHEMA = (
@@ -40,7 +43,16 @@ def _connect_postgresql(url):
     import psycopg
     from psycopg.rows import dict_row
 
-    return psycopg.connect(url, autocommit=True, row_factory=dict_row)
+    # The keepalives let a dead connection be noticed within a minute.
+    return psycopg.connect(url, autocommit=True, row_factory=dict_row, connect_timeout=10, keepalives=1,
+                           keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+
+
+def _connection_errors():
+    """Return the errors that mean the PostgreSQL connection is gone."""
+    import psycopg
+
+    return (psycopg.OperationalError, psycopg.InterfaceError)
 
 
 def insert(database, table, values):
@@ -101,7 +113,10 @@ def pending_text(stored, action):
     before = json.loads(stored or "null") or {}
     key = before.pop("key", None)
     action = {name: value for name, value in action.items() if name != "key"}
-    if key and action == before:
+    # "confirm_open" says what we asked last. It is not part of what the customer chose.
+    before.pop("confirm_open", None)
+    chosen = {name: value for name, value in action.items() if name != "confirm_open"}
+    if key and chosen == before:
         action["key"] = key
     return json.dumps(action)
 
@@ -207,6 +222,7 @@ class Database:
 
     def __init__(self, url):
         """Connect to "sqlite:///..." or "postgresql://..."."""
+        self._url = url
         self._lock = threading.Lock()
         self._is_postgresql = url.startswith("postgresql://")
         if self._is_postgresql:
@@ -236,17 +252,39 @@ class Database:
             return sql.replace("?", "%s")
         return sql
 
+    def _reopen(self):
+        """Replace the PostgreSQL connection. The URL holds a password, so it is not logged."""
+        self._connection.close()
+        self._connection = _connect_postgresql(self._url)
+        logger.warning("database connection reopened")
+
+    def _run(self, sql, parameters, read):
+        """Run one statement inside the lock and return what `read` takes from its cursor.
+
+        On PostgreSQL a lost connection is reopened and the statement runs once more. When the connection
+        died after the server had applied the statement, it runs twice. For this pilot that is accepted:
+        the second run can at worst double a row, or be refused by a primary key and raise. A TMS write
+        cannot double, because the TMS dedupes on the Idempotency-Key.
+        """
+        with self._lock:
+            sql = self._translate(sql)
+            if not self._is_postgresql:
+                return read(self._connection.execute(sql, parameters))
+            if self._connection.closed or self._connection.broken:
+                self._reopen()
+            try:
+                return read(self._connection.execute(sql, parameters))
+            except _connection_errors():
+                self._reopen()
+                return read(self._connection.execute(sql, parameters))
+
     def execute(self, sql, parameters=()):
         """Run a statement and return the number of rows it changed."""
-        with self._lock:
-            cursor = self._connection.execute(self._translate(sql), parameters)
-            return cursor.rowcount
+        return self._run(sql, parameters, lambda cursor: cursor.rowcount)
 
     def query(self, sql, parameters=()):
         """Return all rows of a query as dicts."""
-        with self._lock:
-            cursor = self._connection.execute(self._translate(sql), parameters)
-            return [dict(row) for row in cursor.fetchall()]
+        return self._run(sql, parameters, lambda cursor: [dict(row) for row in cursor.fetchall()])
 
     def one(self, sql, parameters=()):
         """Return the first row of a query, or None."""

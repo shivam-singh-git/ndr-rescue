@@ -249,6 +249,8 @@ OPENER_REASONS = ("CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY", 
 
 def opener_key(reason_code):
     """Return the opener for an NDR reason, with a general one for a reason we do not know."""
+    if reason_code == "FUTURE_DELIVERY_REQUESTED":  # The code that the TMS sends.
+        return "open_future_delivery"
     if reason_code in OPENER_REASONS:
         return "open_" + reason_code.lower()
     return "open_other"

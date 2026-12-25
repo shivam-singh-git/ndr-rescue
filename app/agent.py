@@ -23,6 +23,9 @@ OUTCOMES = {"reattempt": "reattempt", "address": "address_update", "prepaid": "p
 DAY_NAMES = ("day_offset", "weekday", "day_of_month")
 TIME_NAMES = DAY_NAMES + ("slot",)
 DEFAULT_SLOT = "evening"
+# The messages that ask for a yes. Any other answer to the customer closes the question.
+CONFIRM_QUESTIONS = ("confirm_reattempt", "date_alternative", "confirm_address", "confirm_prepaid",
+                     "confirm_prepaid_no_amount", "confirm_rto")
 # A confirmed write that is still pending after this long belongs to a process that died.
 INTERRUPTED_AFTER_SECONDS = 120
 
@@ -144,9 +147,20 @@ class Agent:
     def _say(self, row, key, **values):
         """Send one template in the language of the conversation and return it as the reply list."""
         text = replies.render(key, row["language"], **values)
+        # Closed before the message and opened after it, so a failure in between never leaves a question open.
+        if key != "reminder":
+            self._set_confirm_open(row, False)
         self._message(row, "agent", text)
         self._event(row, "AGENT_MESSAGE", key)
+        if key in CONFIRM_QUESTIONS:
+            self._set_confirm_open(row, True)
         return [{"text": text}]
+
+    def _set_confirm_open(self, row, is_open):
+        """Note on the pending action whether a yes may confirm it now."""
+        pending = _pending(row)
+        if pending and pending.get("confirm_open", False) != is_open:
+            self._update(row, pending=json.dumps(dict(pending, confirm_open=is_open)))
 
     def _client(self, row):
         """Return the TMS client of the tenant, or fail like an unreachable TMS when we have no key."""
@@ -359,7 +373,11 @@ class Agent:
             return self._redirect(row)
         self._update(row, unclear_count=0)
         if intent == "yes":
-            return self._execute(row, _pending(row))
+            pending = _pending(row)
+            # A yes after a hint or another text may answer that text, so we ask once more.
+            if not pending.get("confirm_open"):
+                return self._ask_to_confirm(row, pending)
+            return self._execute(row, pending)
         if intent == "no":
             self._withdraw_write(row)
             self._update(row, state="open", pending=db.only_sent(row["pending"]))
@@ -376,17 +394,36 @@ class Agent:
         if intent == "address":
             return self._address(row, found)
         # What is left is prepaid or rto, which need nothing but a yes.
-        self._update(row, state="awaiting_confirmation", pending=db.pending_text(row["pending"], {"kind": intent}))
-        values = {"amount": row["amount"]} if intent == "prepaid" else {}
-        return self._say(row, "confirm_" + intent, **values)
+        return self._ask_to_confirm(row, {"kind": intent})
 
     def _redirect(self, row):
-        """Steer back to the delivery, and give up after too many such messages in a row."""
+        """Steer back to the delivery or the open question, and give up after too many such messages in a row."""
         count = row["unclear_count"] + 1
         self._update(row, unclear_count=count)
-        if count <= self.settings["max_unclear"]:
-            return self._say(row, "redirect")
-        return self._hand_to_ops(row, "not_understood")
+        if count > self.settings["max_unclear"]:
+            return self._hand_to_ops(row, "not_understood")
+        if row["state"] == "awaiting_confirmation":
+            return self._ask_to_confirm(row, _pending(row))
+        return self._say(row, "redirect")
+
+    def _ask_to_confirm(self, row, pending):
+        """Keep the action as pending and send its question, which opens it for a yes."""
+        kind = pending["kind"]
+        key, values = "confirm_" + kind, {}
+        if kind == "reattempt":
+            # Time may have passed since the day was chosen, so the slot may be gone.
+            wanted = datetime.date.fromisoformat(pending["date"])
+            day = dates.bookable_day(wanted, pending["slot"], self.now())
+            if day != wanted:
+                key = "date_alternative"
+            pending["date"] = day.isoformat()
+            values = replies.booking_values(day, pending["slot"], row["language"])
+        elif kind == "address":
+            values = {part: pending[part] for part in ("line1", "landmark", "pincode")}
+        elif kind == "prepaid":
+            values = {"amount": row["amount"]}
+        self._update(row, state="awaiting_confirmation", pending=db.pending_text(row["pending"], pending))
+        return self._say(row, key, **values)
 
     def _hand_to_ops(self, row, why):
         """Tell the customer that the desk takes over and stop acting."""
@@ -415,16 +452,7 @@ class Agent:
         # Always a full proposal: a question such as "which slot?" would waste the customer's next yes.
         draft.setdefault("date", today.isoformat())
         draft.setdefault("slot", DEFAULT_SLOT)
-        wanted = datetime.date.fromisoformat(draft["date"])
-        day = dates.bookable_day(wanted, draft["slot"], self.now())
-        key = "confirm_reattempt" if day == wanted else "date_alternative"
-        return self._propose_day(row, draft, day, key)
-
-    def _propose_day(self, row, draft, day, key):
-        """Keep the proposed day as pending and ask for a yes."""
-        draft["date"] = day.isoformat()
-        self._update(row, state="awaiting_confirmation", pending=db.pending_text(row["pending"], draft))
-        return self._say(row, key, **replies.booking_values(day, draft["slot"], row["language"]))
+        return self._ask_to_confirm(row, draft)
 
     def _address(self, row, found):
         """Collect the address parts, check the pincode, then ask the customer to confirm."""
@@ -455,8 +483,7 @@ class Agent:
         question = replies.address_question(draft)
         if question:
             return self._say(row, question)
-        self._update(row, state="awaiting_confirmation")
-        return self._say(row, "confirm_address", line1=draft["line1"], landmark=draft["landmark"], pincode=pincode)
+        return self._ask_to_confirm(row, draft)
 
     def _begin_write(self, row, kind, action):
         """Give the decision one Idempotency-Key, kept across a crash, and record it before the TMS is called."""
@@ -498,7 +525,7 @@ class Agent:
             wanted = datetime.date.fromisoformat(pending["date"])
             day = dates.bookable_day(wanted, pending["slot"], self.now())
             if day != wanted:
-                return self._propose_day(row, pending, day, "date_alternative")
+                return self._ask_to_confirm(row, pending)
         key = self._begin_write(row, kind, pending)
         try:
             self._call_tms(row, pending, key)

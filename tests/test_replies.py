@@ -53,6 +53,11 @@ class RepliesTest(unittest.TestCase):
         self.assertNotIn("பின்கோடை", joined)
         self.assertIn("nearest day we can deliver", replies.TEMPLATES["date_alternative"]["en"])
 
+    def test_the_reason_code_of_the_tms_has_its_own_opener(self):
+        """Both spellings of a later delivery."""
+        for code in ("FUTURE_DELIVERY_REQUESTED", "FUTURE_DELIVERY"):
+            self.assertEqual(replies.opener_key(code), "open_future_delivery")
+
     def test_day_and_slot_text(self):
         """Names follow the language."""
         saturday = datetime.date(2026, 12, 26)

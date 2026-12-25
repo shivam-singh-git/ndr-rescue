@@ -69,6 +69,11 @@ def _classifier(environment):
     return make_classifier(api_key, model=environment.get("LLM_MODEL") or DEFAULT_MODEL)
 
 
+def _names(environment, name):
+    """Return the names of a list that is separated by commas, without the spaces around them."""
+    return tuple(part.strip() for part in environment.get(name, "").split(",") if part.strip())
+
+
 def _web_settings(environment):
     """Collect the settings of the web layer."""
     return {
@@ -79,6 +84,7 @@ def _web_settings(environment):
         "demo_tms_api_key": environment.get("DEMO_TMS_API_KEY") or None,
         "poll_max_new": _number(environment, "POLL_MAX_NEW", 20),
         "poll_max_pages": _number(environment, "POLL_MAX_PAGES", 3),
+        "pilot_brands": _names(environment, "PILOT_BRANDS"),
         "cookie_secure": environment.get("COOKIE_SECURE") == "1",
         "message_fee_inr": _decimal(environment, "MESSAGE_FEE_INR", 0.0),
     }

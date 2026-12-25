@@ -3,7 +3,7 @@
 import unittest
 
 from app import replies
-from app.understand import answer_part, detect_language, time_parts, understand
+from app.understand import answer_part, detect_language, may_confirm, time_parts, understand
 
 
 class UnderstandTest(unittest.TestCase):
@@ -151,6 +151,30 @@ class UnderstandTest(unittest.TestCase):
         for text in ("is it done", "is this correct", "is it ok", "is that right", "is it confirmed", "ha ha ok"):
             self.assertNotIn(understand(text)["intent"], ("yes", "no"), text)
         self.check_intent("yes", "yes it is", "that is correct", "ha ji")
+
+    def test_do_not_cancel_is_never_a_return(self):
+        """A named time makes it a re-attempt, else it is unclear."""
+        self.check_details("do not cancel, come tomorrow", intent="reattempt", conflict=True, day_offset=1)
+        self.check_details("do not cancel, I will pay by UPI", intent="unclear", conflict=True)
+        self.check_intent("unclear", "cancel mat karo", "रद्द मत करो")
+
+    def test_a_thumbs_down_is_a_no_word(self):
+        """Wherever it stands, and a STOP beside it still counts."""
+        self.check_intent("no", "ok 👎", "❌ yes", "ha ✖️", "👍👎", "that is wrong 👎")
+        self.assertNotEqual(understand("all good 👎")["intent"], "yes")
+        self.check_intent("opt_out", "stop ❌")
+
+    def test_whole_sentences_of_yes_and_no(self):
+        """The closed lists, with the fillers set aside."""
+        self.check_intent("yes", "that's right bhai", "all good", "yes that is correct please")
+        self.check_intent("no", "that is not right", "this is wrong sir")
+        self.check_intent("unclear", "that is it", "it is", "all ok is it")
+
+    def test_a_laugh_is_never_a_yes(self):
+        """Not for the rules and not for the LLM."""
+        for text in ("ok ha ha", "yes haha", "ok hehe", "ok lol"):
+            self.assertNotEqual(understand(text)["intent"], "yes", text)
+            self.assertFalse(may_confirm(text), text)
 
     def test_certain_stop_is_only_stop_and_fillers(self):
         """F1.1: nothing else is said."""

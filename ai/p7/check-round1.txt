@@ -1,0 +1,112 @@
+ok   app/agent.py has at most 760 lines
+ok   app/understand.py has at most 440 lines
+ok   app/db.py has at most 300 lines
+ok   app/replies.py has at most 340 lines
+ok   app/poller.py has at most 80 lines
+ok   app/web.py has at most 350 lines
+ok   app/main.py has at most 125 lines
+ok   app/pages.py has at most 335 lines
+ok   agent.py has the one method that asks to confirm
+ok   db: a connect timeout and keepalives are set
+ok   db: the two functions that the check replaces exist
+ok   db: a lost connection is reopened and the statement runs once more
+ok   db: a closed connection is replaced before the statement
+ok   db: a broken connection is replaced too
+ok   db: a second failure in a row reaches the caller
+ok   db: an error that is not about the connection is not retried
+ok   db: a reopened connection is logged, without the URL
+ok   db: SQLite still works
+ok   understand: yes for 'yes that is correct'
+ok   understand: yes for 'yes that is right'
+ok   understand: yes for "yes that's correct"
+ok   understand: yes for "yes that's right"
+ok   understand: yes for 'that is correct'
+ok   understand: yes for 'that is right'
+ok   understand: yes for "that's correct"
+ok   understand: yes for "that's right"
+ok   understand: yes for 'thats correct'
+ok   understand: yes for 'thats right'
+ok   understand: yes for 'yes it is'
+ok   understand: yes for 'it is correct'
+ok   understand: yes for 'it is right'
+ok   understand: yes for 'this is correct'
+ok   understand: yes for 'yes this is correct'
+ok   understand: yes for 'all good'
+ok   understand: yes for 'all ok'
+ok   understand: yes for 'Yes, that is correct please'
+ok   understand: yes for "that's right bhai"
+ok   understand: yes for 'yes go ahead'
+ok   understand: yes for 'haan bhai'
+ok   understand: yes for 'ok sir'
+ok   understand: yes for 'Yes, correct'
+ok   understand: yes for 'Haan sahi hai'
+ok   understand: yes for 'हाँ, सही है'
+ok   understand: yes for 'ஆம், சரி'
+ok   understand: yes for 'thank you'
+ok   understand: yes for 'ok done 👍🏽'
+ok   understand: yes for 'bilkul sahi'
+ok   understand: yes for 'haan haan'
+ok   understand: yes for 'ha'
+ok   understand: yes for 'Yes please'
+ok   understand: yes for 'Haan kar do'
+ok   understand: yes for '👍'
+ok   understand: no for 'that is wrong'
+ok   understand: no for "that's wrong"
+ok   understand: no for 'thats wrong'
+ok   understand: no for 'this is wrong'
+ok   understand: no for 'it is wrong'
+ok   understand: no for 'that is not right'
+ok   understand: no for 'that is not correct'
+ok   understand: no for "that's not right"
+ok   understand: no for "that's not correct"
+ok   understand: no for 'ok 👎'
+ok   understand: no for 'yes ❌'
+ok   understand: no for '✖'
+ok   understand: no for 'no thanks'
+ok   understand: no for 'ji nahi'
+ok   understand: no for 'galat hai'
+ok   understand: no for 'not correct'
+ok   understand: not a yes: 'is it done'
+ok   understand: not a yes: 'is this correct'
+ok   understand: not a yes: 'is it ok'
+ok   understand: not a yes: 'is that right'
+ok   understand: not a yes: 'is it confirmed'
+ok   understand: not a yes: 'all ok is it'
+ok   understand: not a yes: 'ok ha ha'
+ok   understand: not a yes: 'ha ha ok'
+ok   understand: not a yes: 'ok lol'
+ok   understand: not a yes: 'yes haha'
+ok   understand: not a yes: 'that is it'
+ok   understand: not a yes: 'it is'
+ok   understand: not a yes: 'do you confirm'
+ok   understand: not a yes: 'ok?'
+ok   understand: 'do not cancel, come tomorrow' is reattempt, never a return
+ok   understand: "don't cancel, deliver tomorrow evening" is reattempt, never a return
+ok   understand: 'cancel mat karo' is unclear, never a return
+ok   understand: 'do not cancel' is unclear, never a return
+ok   understand: 'रद्द मत करो' is unclear, never a return
+ok   understand: 'do not cancel, come tomorrow' keeps its day
+ok   replies: FUTURE_DELIVERY_REQUESTED gets its own opener
+ok   yes after the hint: nothing is written and the cancel question comes again
+ok   yes after the hint: the second yes answers the open question
+ok   an unclear message while we wait for a yes gets the question again, not the redirect
+ok   and the yes after it confirms
+ok   'cancel mat karo' does not offer a return
+ok   and a yes after it writes nothing
+ok   a thumbs down books nothing
+ok   a laugh books nothing
+ok   the plain yes then books the newest proposal
+ok   three unclear answers to the question still end at the desk
+ok   a reminder does not close the question: the yes after it books
+ok   poller: only the pilot brands get a conversation
+ok   poller: without brands every NDR is taken
+ok   poll endpoint: the pilot_brands setting is used
+ok   pages: q with spaces around an AWB still finds it
+ok   pages: a conversation without a name shows its AWB in the list
+ok   pages: and in the title and the heading of its page
+ok   settings: PILOT_BRANDS is read and listed
+ok   ai/p5/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+ok   unit tests: at least 285 tests in total
+
+CHECK: PASS

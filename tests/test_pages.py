@@ -124,6 +124,22 @@ class ConsolePagesTest(PagesTestCase):
         self.assertIn(link % other_id, self.page("/console/list?scope=all"))
         self.assertIn(link % other_id, self.page("/console/list?q=otherawb&scope=all"))
 
+    def test_search_ignores_spaces_around_the_text(self):
+        """A pasted AWB often carries one."""
+        self.log_in_desk()
+        page = self.page("/console/list?q=%20AWB1%20")
+        self.assertIn('href="/console/c/%s"' % self.conversation_id, page)
+
+    def test_without_a_name_the_awb_is_shown(self):
+        """In the list, the title and the heading."""
+        item = dict(self.tms._ndr_events[1], ndr_id="NDRX2", awb="NONAMEAWB", customer={"name": ""})
+        made = self.agent.start_with_ndr(item, "test-key")["conversation_id"]
+        self.log_in_desk()
+        self.assertIn("NONAMEAWB", self.page("/console/list"))
+        page = self.page("/console/c/" + made)
+        self.assertIn("<title>NONAMEAWB - Ops console</title>", page)
+        self.assertIn("<h1>NONAMEAWB</h1>", page)
+
     def test_later_day_reason(self):
         """The code that the TMS sends is named and can be filtered."""
         item = dict(self.tms._ndr_events[1], reason_code="FUTURE_DELIVERY_REQUESTED")

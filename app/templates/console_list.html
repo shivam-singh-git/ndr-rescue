@@ -48,7 +48,7 @@
   {% for row in rows %}
   <li>
     <a class="item" href="/console/c/{{ row.id }}" target="_top">
-      <strong>{% if row.rescued %}<span class="dot" role="img" aria-label="Rescued"></span>{% endif %}{{ row.customer_name }}</strong>
+      <strong>{% if row.rescued %}<span class="dot" role="img" aria-label="Rescued"></span>{% endif %}{{ row.customer_name or row.awb }}</strong>
       <span>{{ row.brand }}</span>
       <span>{{ row.reason }}</span>
       <span>{{ row.language_name }}</span>

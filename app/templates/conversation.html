@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# See login.html for why the console pages set their own referrer rule. #}
 {% block head %}<meta name="referrer" content="same-origin">{% endblock %}
-{% block title %}{{ customer_name }} - Ops console{% endblock %}
+{% block title %}{{ customer_name or view.awb }} - Ops console{% endblock %}
 {% block body_class %}console-page{% endblock %}
 {% block body %}
 <header class="topbar">
@@ -11,7 +11,7 @@
 <main class="console">
   {% if note %}<p class="note" role="alert">{{ note }}</p>{% endif %}
   <section class="panel">
-    <h1>{{ customer_name }}</h1>
+    <h1>{{ customer_name or view.awb }}</h1>
     <dl class="facts">
       <div><dt>AWB</dt><dd class="num">{{ view.awb }}</dd></div>
       <div><dt>Brand</dt><dd>{{ view.brand }}</dd></div>

@@ -7,12 +7,18 @@ from app.tms_client import TmsError
 logger = logging.getLogger("poller")
 
 
-def _start_page(agent, items, tms_api_key, max_new, result):
-    """Start conversations for the items of one page. Return False when the limit left items over."""
+def _start_page(agent, items, tms_api_key, max_new, brands, result):
+    """Start conversations for the items of one page. Return False when the limit left items over.
+
+    `brands` holds the pilot brands in folded case. When it is empty, every brand is taken.
+    """
     for item in items:
         if result["started"] >= max_new:
             return False
         result["seen"] += 1
+        if brands and isinstance(item, dict) and str(item.get("brand")).casefold() not in brands:
+            result["other_brand"] += 1
+            continue
         try:
             created = agent.start_with_ndr(item, tms_api_key)["created"]
         except Exception as error:  # one bad NDR must not block the ones after it
@@ -25,7 +31,7 @@ def _start_page(agent, items, tms_api_key, max_new, result):
     return True
 
 
-def _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, result):
+def _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, brands, result):
     """Read pages from the cursor on, until a limit is reached or the list ends."""
     pages_read = 0
     while pages_read < max_pages and result["started"] < max_new:
@@ -33,7 +39,7 @@ def _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, result):
         # Low priority, so that live conversations keep their room under the rate limit.
         answer = client.request("GET", path, low_priority=True)
         pages_read += 1
-        if not _start_page(agent, answer["data"], tms_api_key, max_new, result):
+        if not _start_page(agent, answer["data"], tms_api_key, max_new, brands, result):
             return  # The cursor stays, so the next call reads this page again.
         if answer["next_page"] is None:
             # Closed NDRs shift the pages. Sweeping again from the start catches what a shift hid.
@@ -42,11 +48,12 @@ def _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, result):
         cursor["page"] = answer["next_page"]
 
 
-def poll_new_ndrs(agent, client, tms_api_key, cursor, max_new=20, max_pages=3):
+def poll_new_ndrs(agent, client, tms_api_key, cursor, max_new=20, max_pages=3, brands=()):
     """Start conversations for open NDRs and report what was done. `cursor` is kept by the caller."""
-    result = {"seen": 0, "started": 0, "skipped": 0}
+    result = {"seen": 0, "started": 0, "skipped": 0, "other_brand": 0}
+    wanted = {brand.casefold() for brand in brands}
     try:
-        _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, result)
+        _read_pages(agent, client, tms_api_key, cursor, max_new, max_pages, wanted, result)
     except TmsError as error:
         # The next scheduler call tries again. A network failure has neither a code nor a status.
         result["error"] = error.code or error.status or "TMS_UNAVAILABLE"

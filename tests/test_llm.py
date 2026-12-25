@@ -116,9 +116,9 @@ class ConflictTest(unittest.TestCase):
     """When the rules disagree with themselves."""
 
     def test_negated_cancel_is_a_conflict(self):
-        """The intent of the rules stays."""
+        """The rules never read it as a return."""
         found = understand("do not cancel, come tomorrow evening")
-        self.assertEqual((found["conflict"], found["intent"]), (True, "rto"))
+        self.assertEqual((found["conflict"], found["intent"]), (True, "reattempt"))
         self.assertTrue(understand("रद्द मत करो")["conflict"])
 
     def test_one_group_is_no_conflict(self):
@@ -185,7 +185,7 @@ class AgentWithLlmTest(unittest.TestCase):
     def test_none_falls_back_to_the_rules(self):
         """A conflict without an LLM answer is read by the rules."""
         self.say("do not cancel, come tomorrow evening")
-        self.assertEqual(self.agent.conversation(self.conversation_id)["pending"], {"kind": "rto"})
+        self.assertEqual(self.agent.conversation(self.conversation_id)["pending"]["kind"], "reattempt")
 
     def test_address_message_never_reaches_the_llm(self):
         """Neither an address nor a pincode is sent."""
@@ -293,7 +293,8 @@ class AgentWithLlmTest(unittest.TestCase):
         for intent in ("yes", "no", "unclear"):
             self.answer = llm_result(intent)
             self.assertIn("STOP", self.say("I don't want your messages")[0]["text"])
-            self.assertEqual(self.agent.conversation(self.conversation_id)["pending"], {"kind": "rto"})
+            pending = self.agent.conversation(self.conversation_id)["pending"]
+            self.assertEqual(pending, {"kind": "rto", "confirm_open": False})
         self.assertNotEqual(self.tms.shipment("AWB1")["status"], "RTO_CONFIRMED")
 
     def pending(self):

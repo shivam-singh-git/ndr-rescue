@@ -22,10 +22,16 @@ YES_WORDS = (
 )
 NO_WORDS = ("no", "nope", "not", "wrong", "incorrect", "nahi", "nahin", "galat", "नहीं", "नही", "गलत", "இல்லை", "தவறு", "சரியில்லை")
 # These may stand next to a yes-word or a no-word, but they are neither on their own.
-FILLER_WORDS = (
-    "please", "pls", "plz", "kar", "do", "dijiye", "कर", "दो", "दीजिए", "go", "ahead", "it", "is", "its", "it's",
-    "that", "thats", "that's", "this", "all", "bhai", "bhaiya", "sir", "madam", "mam",
+FILLER_WORDS = ("please", "pls", "plz", "kar", "do", "dijiye", "कर", "दो", "दीजिए", "go", "ahead", "bhai", "bhaiya",
+                "sir", "madam", "mam")
+# Whole messages, with the fillers set aside. "is", "it" or "that" inside any other message makes it unclear.
+YES_SENTENCES = (
+    "yes that is correct", "yes that is right", "yes that's correct", "yes that's right", "that is correct", "that is right",
+    "that's correct", "that's right", "thats correct", "thats right", "yes it is", "it is correct", "it is right",
+    "this is correct", "yes this is correct", "all good", "all ok",
 )
+NO_SENTENCES = ("that is wrong", "that's wrong", "thats wrong", "this is wrong", "it is wrong", "that is not right",
+                "that is not correct", "that's not right", "that's not correct")
 # STOP is what the client and the law name. The rules act alone only when a message cannot mean anything else.
 STOP_ONLY_WORDS = ("stop", "स्टॉप", "ஸ்டாப்")
 STOP_FILLERS = ("please", "pls", "plz", "kindly", "now", "it", "ok", "okay", "just", "this", "bas", "karo", "kar", "do",
@@ -180,13 +186,11 @@ def _without_symbols(text):
     return "".join(kept)
 
 
-def _symbol_answer(text):
-    """Return "yes" or "no" for a message of only thumbs, ticks or crosses, else None."""
+def _symbol_yes(text):
+    """Return "yes" for a message of only thumbs up or ticks, else None."""
     symbols = [character for character in text if not character.isspace() and character not in INVISIBLE + SKIN_TONES]
     if symbols and all(character in YES_SYMBOLS for character in symbols):
         return "yes"
-    if symbols and all(character in NO_SYMBOLS for character in symbols):
-        return "no"
     return None
 
 
@@ -237,28 +241,35 @@ def _is_stop_maybe(text):
             and any(_holds(joined, word) for word in MAYBE_MESSAGING_WORDS))
 
 
-def _is_laughter(words):
-    """Tell whether a message is only "ha ha" or "haha". A single "ha" is a yes."""
-    return all(re.fullmatch(r"(?:ha)+", word) for word in words) and len("".join(words)) >= 4
+def _holds_laugh(words):
+    """Tell whether a laugh is in the words: "haha", "hehe", "lol" or "ha" more than once."""
+    return words.count("ha") > 1 or any(re.fullmatch(r"(?:ha){2,}|(?:he){2,}|lol", word) for word in words)
 
 
 def may_confirm(text):
-    """Tell whether a message can be a yes or a no at all. A question and laughter never are."""
+    """Tell whether a message can be a yes at all. A question, a laugh and a thumbs down never are."""
     words = _words(_without_symbols(text))
-    # "is it done" is a question typed without its mark, and "ha ha ok" starts with a laugh.
-    return "?" not in text and "？" not in text and words[:1] != ["is"] and not _is_laughter(words[:2])
+    return not (any(mark in text for mark in "?？" + NO_SYMBOLS) or _holds_laugh(words))
 
 
-def _yes_or_no(text):
+def _yes_or_no(text, thumbs_down):
     """Return "yes" or "no" when a message says that and nothing else, or None."""
-    if not may_confirm(text):
+    if "?" in text or "？" in text:
         return None
     words = _words(text)
     # "you" is a filler only in "thank you", so that "do you confirm" is not a yes.
     words = [word for index, word in enumerate(words) if not (word == "you" and index and words[index - 1] == "thank")]
+    sentence = " ".join(word for word in words if word not in FILLER_WORDS)
+    if sentence in NO_SENTENCES:
+        return "no"
+    if thumbs_down:
+        words.append("no")
     if any(word in NO_WORDS for word in words) and all(word in NO_WORDS + YES_WORDS + FILLER_WORDS for word in words):
         return "no"
-    if any(word in YES_WORDS for word in words) and all(word in YES_WORDS + FILLER_WORDS for word in words):
+    if thumbs_down or _holds_laugh(words):
+        return None
+    only_yes = all(word in YES_WORDS + FILLER_WORDS for word in words)
+    if sentence in YES_SENTENCES or (only_yes and any(word in YES_WORDS for word in words)):
         return "yes"
     return None
 
@@ -317,15 +328,13 @@ def _names_a_time(text):
     return any(value is not None for value in time_parts(text).values())
 
 
-def _intent(text):
+def _intent(text, thumbs_down):
     """Pick the intent. The order of the rules matters: the first match wins."""
     if _is_opt_out(text):
         return "opt_out"
     if _is_stop_maybe(text):
         return "stop_maybe"
-    if _is_laughter(_words(text)):
-        return "unclear"
-    answer = _yes_or_no(text)
+    answer = _yes_or_no(text, thumbs_down)
     if answer:
         return answer
     if _contains_any(text, ABUSE_PHRASES):
@@ -334,6 +343,9 @@ def _intent(text):
         return "promise_request"
     if _is_address(text):
         return "address"
+    # "Do not cancel" is never a return.
+    if _contains_any(text, KEEP_ORDER_PHRASES):
+        return "reattempt" if _names_a_time(text) else "unclear"
     if _contains_any(text, RTO_PHRASES):
         return "rto"
     if _contains_any(text, PREPAID_PHRASES):
@@ -414,9 +426,10 @@ def answer_part(part, text):
 def understand(text):
     """Return the intent, language and details of one message. It depends on the text only."""
     text = unicodedata.normalize("NFC", text)
-    symbol_answer = _symbol_answer(text)
+    symbol_yes = _symbol_yes(text)
+    thumbs_down = any(symbol in text for symbol in NO_SYMBOLS)
     text = _without_symbols(text)
-    result = {"intent": symbol_answer or _intent(text), "language": detect_language(text), "day_offset": None,
+    result = {"intent": symbol_yes or _intent(text, thumbs_down), "language": detect_language(text), "day_offset": None,
               "slot": None, "line1": None, "landmark": None, "pincode": None, "weekday": None, "day_of_month": None,
               "conflict": _has_conflict(text)}
     if result["intent"] == "address":

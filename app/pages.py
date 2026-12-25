@@ -170,7 +170,7 @@ def _scope_tenant(settings, query):
 def _rows(agent, query, tenant):
     """Return the conversations that match the filters, ready to show."""
     filters = {name: query.get(name) for name in ("state", "reason_code", "language", "brand")}
-    wanted = query.get("q", "").casefold()
+    wanted = query.get("q", "").strip().casefold()
     now = agent.now()
     rows = []
     for row in agent.list_conversations(limit=ALL_ROWS, tenant=tenant, **filters):
