@@ -22,6 +22,9 @@ SCHEMA = (
         created_at TEXT, updated_at TEXT)""",
     """CREATE TABLE IF NOT EXISTS opt_outs (phone_hash TEXT PRIMARY KEY, created_at TEXT)""",
     """CREATE TABLE IF NOT EXISTS tenant_keys (tenant TEXT PRIMARY KEY, api_key TEXT, updated_at TEXT)""",
+    """CREATE TABLE IF NOT EXISTS llm_calls (
+        id TEXT PRIMARY KEY, conversation_id TEXT, intent TEXT, input_tokens INTEGER, output_tokens INTEGER,
+        cost_usd REAL, at TEXT)""",
 )
 
 

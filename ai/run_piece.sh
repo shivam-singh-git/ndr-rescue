@@ -37,14 +37,29 @@ say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$LOG"; }
 
 state_of() {  # print the state of one background session, or nothing
   claude agents --json 2>/dev/null | python3 -c '
-import json, sys
+import glob, json, os, sys, time
 try:
     sessions = json.load(sys.stdin)
 except ValueError:
     sessions = []
-states = [session.get("state") for session in sessions if session.get("name") == sys.argv[1]]
-if states:
-    print(states[-1])
+found = [session for session in sessions if session.get("name") == sys.argv[1]]
+if found:
+    state = found[-1].get("state")
+    # A session can end its turn and still be listed as working (seen with the p4 worker).
+    # The transcript then ends with a turn_duration line and stays quiet. From there on
+    # the checks decide whether the work is good, not the label.
+    logs = glob.glob(os.path.expanduser("~/.claude/projects/*/%s.jsonl" % found[-1].get("sessionId")))
+    if state == "working" and logs and time.time() - os.path.getmtime(logs[0]) > 60:
+        with open(logs[0], "rb") as handle:
+            handle.seek(max(0, os.path.getsize(logs[0]) - 20000))
+            lines = handle.read().decode("utf-8", "replace").strip().splitlines()
+        try:
+            last = json.loads(lines[-1]) if lines else {}
+        except ValueError:
+            last = {}
+        if last.get("type") == "system" and last.get("subtype") == "turn_duration":
+            state = "done"
+    print(state)
 ' "$1"
 }
 

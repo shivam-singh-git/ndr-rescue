@@ -31,7 +31,17 @@ def _median_minutes_to_resolve(database):
     return round(statistics.median(minutes), 1)
 
 
-def compute_metrics(database):
+def _llm_numbers(database, rescued, usd_inr):
+    """Return the number and cost of the LLM calls, and the cost in rupees of one rescued shipment."""
+    row = database.one("SELECT COUNT(*) AS total, SUM(cost_usd) AS cost FROM llm_calls")
+    cost = row["cost"] or 0.0
+    per_rescued = None
+    if rescued:
+        per_rescued = round(cost * usd_inr / rescued, 4)
+    return {"llm_calls": row["total"], "llm_cost_usd": round(cost, 6), "cost_inr_per_rescued": per_rescued}
+
+
+def compute_metrics(database, usd_inr=90.0):
     """Count conversations by what happened to them, so the desk sees how many deliveries were saved."""
     by_state = _counts(database, "SELECT state AS name, COUNT(*) AS total FROM conversations GROUP BY state")
     by_outcome = _counts(
@@ -53,4 +63,5 @@ def compute_metrics(database):
         "median_minutes_to_resolve": _median_minutes_to_resolve(database),
         "by_outcome": by_outcome,
         "by_state": by_state,
+        **_llm_numbers(database, rescued, usd_inr),
     }

@@ -1,0 +1,64 @@
+classifier raised RuntimeError
+ok   app/llm.py has at most 220 lines
+ok   app/llm.py imports only the standard library
+ok   app/llm.py keeps every function to 40 lines
+ok   app/llm.py gives every class and function a docstring
+ok   eval/run_eval.py has at most 230 lines
+ok   eval/run_eval.py imports only the standard library
+ok   eval/run_eval.py keeps every function to 40 lines
+ok   eval/run_eval.py gives every class and function a docstring
+ok   file exists: tests/test_llm.py
+ok   .env.example lists ANTHROPIC_API_KEY, LLM_MODEL and USD_INR
+ok   app.main still builds the app when ANTHROPIC_API_KEY is set (and makes no call at import)
+ok   llm: the constants hold the documented URL, version, model and prices
+ok   llm: the request names the model, asks for low effort and leaves room for the answer
+ok   llm: the request has no temperature, top_p, top_k or thinking field
+ok   llm: one user message that holds the masked text and the reason code
+ok   llm: the system prompt explains every allowed intent and asks for JSON
+ok   llm: parse_answer reads plain JSON and the token counts
+ok   llm: parse_answer skips a thinking block
+ok   llm: parse_answer reads JSON inside a code fence
+ok   llm: missing usage counts are 0
+ok   llm: parse_answer gives None for text that is not JSON
+ok   llm: parse_answer gives None for an intent that is not allowed
+ok   llm: parse_answer gives None for a day_offset out of range
+ok   llm: parse_answer gives None for a slot that does not exist
+ok   llm: parse_answer gives None for no text block
+ok   llm: parse_answer gives None for a JSON list
+ok   llm: parse_answer gives None for an answer that is not a dict
+ok   llm: cost_usd uses the two prices
+ok   llm: classify returns the parsed answer
+ok   llm: classify posts to the API with the key, the version and JSON
+ok   llm: a status other than 200 gives None
+ok   llm: an exception from post gives None and is not raised
+ok   llm: no key and no message text in any log line
+ok   understand: every answer has the conflict key
+ok   understand: conflict is True for 'do not cancel, come tomorrow evening'
+ok   understand: conflict is True for 'Nahi chahiye, kal subah bhej do'
+ok   understand: conflict is False for 'Please come tomorrow evening'
+ok   understand: conflict is False for 'I never ordered this. Cancel it.'
+ok   understand: conflict is False for 'Send me a UPI link, I will pay now'
+ok   agent: the LLM is asked when the rules find nothing
+ok   agent: the text sent to the LLM holds no phone number and no name
+ok   agent: the context has reason_code, state and pending_kind
+ok   agent: the LLM's intent leads to the usual confirmation, not to a booking
+ok   agent: after the yes the LLM's day and slot are booked, and the yes needed no LLM call
+ok   agent: the timeline has LLM_USED
+ok   agent: when the LLM gives nothing the rules decide (one redirect, nothing written)
+ok   agent: an address message and an answer during an address draft never reach the LLM
+ok   agent: an opt-out found by the LLM opts the customer out
+ok   agent: a conflict of the rules is settled by the LLM (re-attempt booked, no RTO)
+ok   agent: a classifier that raises is treated like no answer
+ok   metrics: llm_calls counts every call, failed ones too
+ok   metrics: llm_cost_usd is the sum of the call costs
+ok   metrics: cost_inr_per_rescued is cost times rate over rescued
+ok   metrics: with nothing rescued the cost per rescued shipment is None
+ok   eval: run_eval.py exits 0 and ends with 'overall: <number>%'
+ok   eval: the overall accuracy is at least 97%
+ok   eval: the report shows the actions, the languages, the LLM calls and the cost per rescued shipment
+ok   ai/p2/check.py still passes (apart from line caps)
+ok   ai/p3/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+ok   unit tests: at least 120 tests in total
+
+CHECK: PASS

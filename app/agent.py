@@ -6,7 +6,7 @@ import logging
 import threading
 import uuid
 
-from app import dates, db, pii, replies
+from app import dates, db, llm, pii, replies
 from app.tms_client import TmsError
 from app.understand import answer_part, understand
 
@@ -38,7 +38,7 @@ class Agent:
     """One agent serves all conversations. Every rule about money, law or the TMS is here as plain code."""
 
     def __init__(self, database, tms_for_key, now=None, classify=None, settings=None):
-        """Keep the collaborators and create the tables. `classify` is kept for the LLM piece.
+        """Keep the collaborators and create the tables. `classify` is the LLM helper, or None for rules alone.
 
         This build accepts sandbox keys in requests, so it stores them to write back after a restart.
         A production build would read the key of each tenant from a secret store.
@@ -167,16 +167,65 @@ class Agent:
         if opted_out_elsewhere:
             self._update(row, state="opted_out", pending=None)
             return []
+        answered = found
+        if state not in SILENT_STATES and state != "resolved":
+            answered = self._read_answer(row, found, text)
+        if answered is found:  # not the answer to one of our address questions
+            answered = self._second_opinion(row, found, text)
+        # The LLM may see a STOP that the rules missed, so it counts in silent states too.
+        if answered["intent"] == "opt_out":
+            return self._opt_out(row, answered, state not in SILENT_STATES)
         if state in SILENT_STATES:
             return []
         if state == "resolved":
             # A repeated yes only echoes the confirmation, so the booking stays finished.
-            if found["intent"] == "yes":
+            if answered["intent"] == "yes":
                 return []
             self._update(row, state="needs_human")
             self._event(row, "HANDED_TO_OPS", "after_resolved")
             return self._say(row, "handoff")
-        return self._act(row, self._read_answer(row, found, text))
+        return self._act(row, answered)
+
+    def _second_opinion(self, row, found, text):
+        """Ask the LLM when the rules found nothing or contradict each other. Address text never goes there."""
+        if self.classify is None or not (found["intent"] == "unclear" or found["conflict"]):
+            return found
+        # The opener of this reason asks for the address, so any message may be one, in any words.
+        if row["reason_code"] == "ADDRESS_ISSUE":
+            return found
+        pending = _pending(row)
+        kind = pending["kind"] if pending else None
+        masked = pii.mask(text, names=[row["customer_name"]])
+        if found["intent"] == "address" or kind == "address" or llm.may_hold_address_or_phone(masked):
+            return found
+        context = {"reason_code": row["reason_code"], "state": row["state"], "pending_kind": kind}
+        try:
+            answer = self.classify(masked, context)
+        except Exception as error:  # any failure of the LLM leaves the decision to the rules
+            logger.warning("classifier raised %s", type(error).__name__)
+            answer = None
+        self._record_llm_call(row, answer)
+        if answer is None:
+            return found
+        names = ("intent", "day_offset", "weekday", "day_of_month", "slot")
+        opinion = dict(found, **{name: answer[name] for name in names})
+        # One wrong "yes" of the model must not be enough for a write.
+        changed = any(answer[name] is not None for name in names[1:])
+        if answer["intent"] == "yes" and (found["conflict"] or changed):
+            opinion["intent"] = "reattempt" if changed else "unclear"
+        # "Do not cancel" must not leave a return waiting, or a later "ok" would confirm it.
+        if found["conflict"] and opinion["intent"] == "unclear" and kind is not None:
+            opinion["intent"] = "no"
+        return opinion
+
+    def _record_llm_call(self, row, answer):
+        """Keep the intent, the tokens and the cost of one LLM call, for the metrics and the timeline."""
+        used = answer or {"intent": "failed", "input_tokens": 0, "output_tokens": 0}
+        db.insert(self.database, "llm_calls", {
+            "id": uuid.uuid4().hex, "conversation_id": row["id"], "intent": used["intent"],
+            "input_tokens": used["input_tokens"], "output_tokens": used["output_tokens"],
+            "cost_usd": llm.cost_usd(used["input_tokens"], used["output_tokens"]), "at": self._timestamp()})
+        self._event(row, "LLM_USED", used["intent"])
 
     def _read_answer(self, row, found, text):
         """Read the message after a question for one address part as that part, if it says nothing else."""

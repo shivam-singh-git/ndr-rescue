@@ -6,6 +6,7 @@ import os
 
 from app.agent import Agent
 from app.db import SQLITE_PREFIX, Database
+from app.llm import DEFAULT_MODEL, make_classifier
 from app.tms_client import DEFAULT_BASE_URL, TmsClient
 from app.web import create_app
 
@@ -48,7 +49,24 @@ def _agent_settings(environment):
             settings[name.lower()] = value
     if environment.get("OPS_CONTACT"):
         settings["ops_contact"] = environment["OPS_CONTACT"]
+    settings["usd_inr"] = _exchange_rate(environment)
     return settings
+
+
+def _exchange_rate(environment):
+    """Return the rupees per US dollar, used for the cost number."""
+    try:
+        return float(environment.get("USD_INR") or 90.0)
+    except ValueError:
+        raise RuntimeError("the environment variable USD_INR must be a number")
+
+
+def _classifier(environment):
+    """Return the LLM helper when there is a key, else None so the agent runs on rules alone."""
+    api_key = environment.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        return None
+    return make_classifier(api_key, model=environment.get("LLM_MODEL") or DEFAULT_MODEL)
 
 
 def _web_settings(environment):
@@ -73,7 +91,7 @@ def build_app(environment):
         TmsClient, base_url=environment.get("TMS_BASE_URL") or DEFAULT_BASE_URL,
         timeout_seconds=5.0, max_attempts=4)
     database = _database(environment.get("DATABASE_URL") or DEFAULT_DATABASE_URL)
-    agent = Agent(database, tms_for_key, settings=_agent_settings(environment))
+    agent = Agent(database, tms_for_key, classify=_classifier(environment), settings=_agent_settings(environment))
     return create_app(agent, settings)
 
 

@@ -93,6 +93,8 @@ DATE_PATTERNS = tuple(re.compile(pattern) for pattern in (
     DATE_WORD + r"\s*[:-]?\s*" + DAY_NUMBER,
 ))
 ANSWER_LIMIT = 120
+# A cancel word right after a negation: the customer wants to keep the order.
+KEEP_ORDER_PHRASES = ("do not cancel", "don't cancel", "dont cancel", "cancel mat", "mat cancel", "रद्द मत")
 
 WORD_SEPARATORS = re.compile(r"[\s.,!?;:()\[\]\"\-/।॥]+")
 TAMIL_LETTERS = re.compile(r"[\u0B80-\u0BFF]")
@@ -219,6 +221,14 @@ def _intent(text):
     return "unclear"
 
 
+def _has_conflict(text):
+    """Tell whether the rules contradict each other, so that a second opinion is worth asking."""
+    if _contains_any(text, KEEP_ORDER_PHRASES):
+        return True
+    matched = [_contains_any(text, RTO_PHRASES), _contains_any(text, PREPAID_PHRASES), _names_a_time(text)]
+    return matched.count(True) > 1
+
+
 def _address_clause(text):
     """Return the sentence that holds the address, without its lead-in."""
     candidates = [part for part in SENTENCE_ENDS.split(text) if "," in part or re.search(r"[0-9]", part)]
@@ -281,7 +291,8 @@ def understand(text):
     """Return the intent, language and details of one message. It depends on the text only."""
     text = unicodedata.normalize("NFC", text)
     result = {"intent": _intent(text), "language": detect_language(text), "day_offset": None, "slot": None,
-              "line1": None, "landmark": None, "pincode": None, "weekday": None, "day_of_month": None}
+              "line1": None, "landmark": None, "pincode": None, "weekday": None, "day_of_month": None,
+              "conflict": _has_conflict(text)}
     if result["intent"] == "address":
         result.update(_parse_address(text))
     if result["intent"] == "reattempt":

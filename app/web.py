@@ -191,7 +191,7 @@ def _register_desk_views(app, agent):
     @app.get("/api/console/metrics")
     def console_metrics():
         """Show the numbers of all conversations."""
-        return flask.jsonify(compute_metrics(agent.database))
+        return flask.jsonify(compute_metrics(agent.database, usd_inr=agent.settings.get("usd_inr", 90.0)))
 
 
 def _register_desk_actions(app, agent):
