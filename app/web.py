@@ -7,6 +7,7 @@ import flask
 
 from app import pages
 from app.agent import ConversationNotFound, NdrNotFound
+from app.clock import Clock
 from app.metrics import compute_metrics
 from app.poller import poll_new_ndrs
 from app.tms_client import TmsError
@@ -280,23 +281,34 @@ def _register_test_ndr(app, agent, settings):
         return flask.jsonify(make_test_ndr(agent, settings, _json_body())), 201
 
 
-def _register_scheduler(app, agent, settings):
+def _poll_demo_tenant(agent, settings, cursor):
+    """Start conversations for new NDRs of the demo tenant and return the counts."""
+    api_key = _demo_key(settings)
+    return poll_new_ndrs(agent, agent.tms_for_key(api_key), api_key, cursor,
+                         max_new=settings["poll_max_new"], max_pages=settings["poll_max_pages"],
+                         brands=settings.get("pilot_brands", ()))
+
+
+def _register_scheduler(app, run_tick, run_poll):
     """Add the two routes that a scheduler calls every minute."""
-    cursor = {"page": 1}  # Kept for the life of the app, so each poll goes on where the last one stopped.
 
     @app.post("/internal/tick")
     def tick():
         """Send due reminders and hand silent conversations to the desk."""
-        return flask.jsonify(agent.tick())
+        return flask.jsonify(run_tick())
 
     @app.post("/internal/poll")
     def poll():
         """Start conversations for new NDRs of the demo tenant."""
-        api_key = _demo_key(settings)
-        result = poll_new_ndrs(agent, agent.tms_for_key(api_key), api_key, cursor,
-                               max_new=settings["poll_max_new"], max_pages=settings["poll_max_pages"],
-                               brands=settings.get("pilot_brands", ()))
-        return flask.jsonify(result)
+        return flask.jsonify(run_poll())
+
+
+def _start_clock(settings, run_tick, run_poll):
+    """Start the clock inside the service when the settings ask for it, else return None."""
+    if not settings.get("internal_clock"):
+        return None
+    poll = run_poll if settings["demo_tms_api_key"] else None
+    return Clock(run_tick, poll, seconds=settings.get("clock_seconds", 60)).start()
 
 
 def create_app(agent, settings):
@@ -310,6 +322,15 @@ def create_app(agent, settings):
     app.url_map.strict_slashes = False  # Set before the routes are added, so that it counts for all.
     app.before_request(lambda: _check_request(settings))
     _register_errors(app)
+    cursor = {"page": 1}  # Kept for the life of the app, so each poll goes on where the last one stopped.
+
+    def run_tick():
+        """Send due reminders and hand silent conversations to the desk."""
+        return agent.tick()
+
+    def run_poll():
+        """Start conversations for new NDRs of the demo tenant."""
+        return _poll_demo_tenant(agent, settings, cursor)
 
     # Cloud Run keeps some paths that end in z for itself, so there are two.
     @app.get("/health")
@@ -324,6 +345,7 @@ def create_app(agent, settings):
     _register_desk_views(app, agent, settings)
     _register_desk_actions(app, agent)
     _register_test_ndr(app, agent, settings)
-    _register_scheduler(app, agent, settings)
+    _register_scheduler(app, run_tick, run_poll)
     pages.register(app, agent, settings)
+    app.extensions["ndr_clock"] = _start_clock(settings, run_tick, run_poll)
     return app

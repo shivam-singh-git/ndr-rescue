@@ -265,6 +265,33 @@ class SchedulerTest(WebTestCase):
         self.assertEqual(self.client.get("/health").get_json(), {"ok": True})
 
 
+class ClockWiringTest(WebTestCase):
+    """The clock that create_app starts."""
+
+    def clock(self, **changes):
+        """Build an app with an hour between turns, so that only the test takes one."""
+        settings = dict(SETTINGS, internal_clock=True, clock_seconds=3600, **changes)
+        clock = create_app(self.agent, settings).extensions["ndr_clock"]
+        self.addCleanup(clock.stop)
+        return clock
+
+    def test_the_clock_is_off_by_default(self):
+        """No setting, no clock."""
+        self.assertIsNone(create_app(self.agent, SETTINGS).extensions["ndr_clock"])
+
+    def test_one_turn_sends_the_reminder_and_polls(self):
+        """AWB2 is new to the agent."""
+        clock = self.clock()
+        self.moment += datetime.timedelta(seconds=1801)
+        self.assertEqual((clock.seconds, clock.run_once()), (3600, {"tick": "ok", "poll": "ok"}))
+        self.assertEqual(len(self.agent.conversation(self.conversation_id)["messages"]), 2)
+        self.assertEqual(len(self.agent.list_conversations()), 2)
+
+    def test_no_poll_without_a_demo_key(self):
+        """There is no tenant to poll."""
+        self.assertEqual(self.clock(demo_tms_api_key=None).run_once(), {"tick": "ok", "poll": "off"})
+
+
 class HardeningWebTest(WebTestCase):
     """Cookies, refusals of the TMS, slashes, the fail safe and the retry route."""
 
@@ -339,6 +366,19 @@ class MainTest(unittest.TestCase):
         settings = _web_settings(dict(environment, PILOT_BRANDS=" Plum , boAt,, "))
         self.assertEqual(settings["pilot_brands"], ("Plum", "boAt"))
         self.assertEqual(_web_settings(environment)["pilot_brands"], ())
+
+    def test_the_clock_settings(self):
+        """Off and 60 seconds by default, and a pause of nothing is refused."""
+        environment = {"DATABASE_URL": "sqlite:///:memory:", "CONSOLE_PASSWORD": "p", "SECRET_KEY": "s",
+                       "INTERNAL_TOKEN": "t"}
+        with mock.patch.dict("os.environ", environment, clear=True):
+            from app.main import _web_settings
+        plain = _web_settings(environment)
+        self.assertEqual((plain["internal_clock"], plain["clock_seconds"]), (False, 60))
+        chosen = _web_settings(dict(environment, INTERNAL_CLOCK="1", CLOCK_SECONDS="90"))
+        self.assertEqual((chosen["internal_clock"], chosen["clock_seconds"]), (True, 90))
+        with self.assertRaises(RuntimeError):
+            _web_settings(dict(environment, CLOCK_SECONDS="0"))
 
     def test_values_from_the_environment_are_stripped(self):
         """A secret store often adds a line break."""

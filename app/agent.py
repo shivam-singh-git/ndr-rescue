@@ -9,7 +9,7 @@ import uuid
 
 from app import dates, db, llm, pii, replies
 from app.tms_client import TmsError
-from app.understand import answer_part, may_confirm, time_parts, understand
+from app.understand import answer_part, keeps_order, may_confirm, time_parts, understand
 
 logger = logging.getLogger("agent")
 logging.getLogger("tms").addFilter(pii.HidePincodeFilter())
@@ -261,6 +261,9 @@ class Agent:
             return self._opt_out(row, answered, state not in SILENT_STATES)
         if state in SILENT_STATES:
             return []
+        # "Do not cancel" is a no to a waiting return, whatever the LLM said.
+        if state == "awaiting_confirmation" and _pending(row)["kind"] == "rto" and keeps_order(text):
+            return self._act(row, dict(answered, intent="no"))
         # It only sounds like a STOP: ask, and leave the state, the pending action and the counters as they are.
         if answered["intent"] == "stop_maybe":
             self._understood(row, answered)
@@ -733,6 +736,8 @@ class Agent:
             # The state too: a conversation without a phone hash is never on the opt-out list.
             if row["state"] == "opted_out" or db.is_opted_out(self.database, row["phone_hash"]):
                 raise ValueError("this customer opted out of messages")
+            # A yes after this text may answer it, so it cannot confirm the earlier question.
+            self._set_confirm_open(row, False)
             self._message(row, "human", text)
             self._event(row, "HUMAN_MESSAGE")
 

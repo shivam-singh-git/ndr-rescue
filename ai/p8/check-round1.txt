@@ -1,0 +1,61 @@
+ok   app/clock.py has at most 80 lines
+ok   app/agent.py has at most 790 lines
+ok   app/understand.py has at most 455 lines
+ok   app/web.py has at most 365 lines
+ok   app/main.py has at most 135 lines
+ok   file exists: tests/test_clock.py
+ok   clock: run_once calls tick, then poll
+ok   clock: without a poll function the answer says off
+ok   clock: a failing tick does not stop the poll
+ok   clock: a failing poll is reported and not raised
+ok   clock: a failure is logged by its type only
+ok   clock: run_forever sleeps, runs, and ends after stop
+ok   clock: start returns the clock
+ok   clock: start twice gives one daemon thread
+ok   wiring: the clock is off unless the setting asks for it
+ok   wiring: the two internal routes still answer
+ok   wiring: with internal_clock the app holds a running clock with the wanted pause
+ok   wiring: one turn of the clock sends the due reminder and polls
+ok   wiring: without a demo key the clock has no poll
+ok   main: INTERNAL_CLOCK=1 and CLOCK_SECONDS=90 start the clock
+ok   .env.example lists INTERNAL_CLOCK and CLOCK_SECONDS
+ok   understand: 'cancel nahi karna' is never a return
+ok   understand: 'cancel na karo' is never a return
+ok   understand: 'please never cancel' is never a return
+ok   understand: 'do not cancel' is never a return
+ok   understand: 'cancel mat karo' is never a return
+ok   understand: 'रद्द न करें' is never a return
+ok   understand: 'रद्द नहीं करना' is never a return
+ok   understand: 'कैंसिल मत करो' is never a return
+ok   understand: 'ரத்து செய்ய வேண்டாம்' is never a return
+ok   understand: 'ரத்து செய்யாதீர்கள்' is never a return
+ok   understand: 'ரத்து வேண்டாம்' is never a return
+ok   understand: yes for 'yes 🙏'
+ok   understand: yes for 'ok 👍'
+ok   understand: yes for 'haan 😊'
+ok   understand: yes for 'ok done 👍🏽'
+ok   understand: yes for 'Yes, correct 👏'
+ok   understand: yes for 'ok ✅'
+ok   understand: yes for '👍'
+ok   understand: yes for 'Yes, correct'
+ok   understand: yes for 'Haan sahi hai'
+ok   understand: yes for 'ஆம், சரி'
+ok   understand: not a yes: 'ok ❓'
+ok   understand: not a yes: 'ok 🚫'
+ok   understand: not a yes: 'ok 🤔'
+ok   understand: not a yes: 'yes ⛔'
+ok   understand: not a yes: 'haan 😡'
+ok   understand: not a yes: 'ok 👎'
+ok   understand: a stop with a folded-hands emoji is still an opt_out
+ok   'do not cancel' drops the waiting return
+ok   and a yes after it writes nothing
+ok   the same in Tamil
+ok   a yes after a desk message gets the question again and writes nothing
+ok   and the yes to that question confirms
+ok   a yes-word with a question emoji books nothing
+ok   a yes-word with a thumbs up books
+ok   ai/p7/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+ok   unit tests: at least 301 tests in total
+
+CHECK: PASS

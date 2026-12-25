@@ -127,7 +127,11 @@ HALF_DAY_TIME = re.compile(r"(?<![0-9:.])(1[0-2]|0?[1-9])(?:[:.][0-5][0-9])?\s*(
 FULL_DAY_TIME = re.compile(r"(?<![0-9:.])([01]?[0-9]|2[0-3]):[0-5][0-9](?![0-9])")
 ANSWER_LIMIT = 120
 # A cancel word right after a negation: the customer wants to keep the order.
-KEEP_ORDER_PHRASES = ("do not cancel", "don't cancel", "dont cancel", "cancel mat", "mat cancel", "रद्द मत")
+KEEP_ORDER_PHRASES = (
+    "do not cancel", "don't cancel", "dont cancel", "never cancel", "not cancel", "cancel mat", "mat cancel",
+    "cancel nahi", "cancel na", "रद्द मत", "रद्द न", "रद्द नहीं", "कैंसिल मत", "कैंसल मत",
+    "ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாத", "ரத்து வேண்டாம்",
+)
 
 WORD_SEPARATORS = re.compile(r"[\s.,!?？…“”;:()\[\]\"\-/।॥]+")
 TAMIL_LETTERS = re.compile(r"[\u0B80-\u0BFF]")
@@ -189,9 +193,13 @@ def _without_symbols(text):
 def _symbol_yes(text):
     """Return "yes" for a message of only thumbs up or ticks, else None."""
     symbols = [character for character in text if not character.isspace() and character not in INVISIBLE + SKIN_TONES]
-    if symbols and all(character in YES_SYMBOLS for character in symbols):
-        return "yes"
-    return None
+    return "yes" if symbols and all(character in YES_SYMBOLS for character in symbols) else None
+
+
+def _bars_a_yes(text):
+    """Tell whether a text has an emoji or symbol that may not stand in a yes, such as ❓, 🚫 or 🤔."""
+    allowed = YES_SYMBOLS + "🙏🙂😊👏" + INVISIBLE + SKIN_TONES
+    return any(unicodedata.category(character) in ("So", "Sk") and character not in allowed for character in text)
 
 
 def detect_language(text):
@@ -247,9 +255,9 @@ def _holds_laugh(words):
 
 
 def may_confirm(text):
-    """Tell whether a message can be a yes at all. A question, a laugh and a thumbs down never are."""
+    """Tell whether a message can be a yes at all. A question, a laugh and most emoji never are."""
     words = _words(_without_symbols(text))
-    return not (any(mark in text for mark in "?？" + NO_SYMBOLS) or _holds_laugh(words))
+    return not (any(mark in text for mark in "?？" + NO_SYMBOLS) or _bars_a_yes(text) or _holds_laugh(words))
 
 
 def _yes_or_no(text, thumbs_down):
@@ -326,6 +334,11 @@ def time_parts(text):
 def _names_a_time(text):
     """Tell whether a message says when to come: a day, a slot, a weekday, a date or a clock time."""
     return any(value is not None for value in time_parts(text).values())
+
+
+def keeps_order(text):
+    """Tell whether a message says not to cancel."""
+    return _contains_any(_without_symbols(unicodedata.normalize("NFC", text)), KEEP_ORDER_PHRASES)
 
 
 def _intent(text, thumbs_down):
@@ -426,12 +439,14 @@ def answer_part(part, text):
 def understand(text):
     """Return the intent, language and details of one message. It depends on the text only."""
     text = unicodedata.normalize("NFC", text)
-    symbol_yes = _symbol_yes(text)
+    symbol_yes, barred = _symbol_yes(text), _bars_a_yes(text)
     thumbs_down = any(symbol in text for symbol in NO_SYMBOLS)
     text = _without_symbols(text)
     result = {"intent": symbol_yes or _intent(text, thumbs_down), "language": detect_language(text), "day_offset": None,
               "slot": None, "line1": None, "landmark": None, "pincode": None, "weekday": None, "day_of_month": None,
               "conflict": _has_conflict(text)}
+    if result["intent"] == "yes" and barred:
+        result["intent"] = "unclear"
     if result["intent"] == "address":
         result.update(_parse_address(text))
     if result["intent"] in ("reattempt", "stop_maybe"):

@@ -625,6 +625,34 @@ class AgentTest(unittest.TestCase):
                 self.say(*texts)
         self.restart(api_keys=["test-key"])
 
+    def test_do_not_cancel_drops_the_waiting_return(self):
+        """The customer is asked again, and a later yes writes nothing."""
+        self.say("cancel it")
+        reply = self.say("do not cancel")
+        self.assertEqual((self.view()["state"], self.view()["pending"]), ("open", None))
+        self.assertEqual(reply, [self.view()["messages"][-1]["text"]])
+        self.say("Yes, correct")
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
+
+    def test_do_not_cancel_wins_over_the_llm(self):
+        """An answer of rto cannot keep the return."""
+        self.say("cancel it")
+        self.agent.classify = mock.Mock(return_value={
+            "intent": "rto", "day_offset": None, "weekday": None, "day_of_month": None, "slot": None,
+            "input_tokens": 1, "output_tokens": 1})
+        self.say("cancel mat karo")
+        self.agent.classify.assert_called_once()
+        self.assertIsNone(self.view()["pending"])
+
+    def test_a_desk_message_closes_the_question(self):
+        """The first yes gets the question again, and the second one confirms."""
+        question = self.say("cancel it")
+        self.agent.send_as_human(self.conversation_id, "Shall we call you?")
+        self.assertEqual(self.say("yes"), question)
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
+        self.say("yes")
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 1)
+
     def test_yes_and_no_keep_the_language(self):
         """An ok does not switch Tamil to English."""
         self.say("நாளை மாலை")

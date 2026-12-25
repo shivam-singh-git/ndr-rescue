@@ -219,6 +219,25 @@ class UnderstandTest(unittest.TestCase):
         self.check_details("itwaar", weekday=6)
         self.check_details("ஞாயிற்றுக்கிழமை", weekday=6)
 
+    def test_more_ways_to_say_do_not_cancel(self):
+        """None of them is a return, and each asks for a second opinion."""
+        for text in ("cancel nahi karna", "cancel na karo", "please never cancel", "why not cancel", "रद्द न करें",
+                     "रद्द नहीं करना", "कैंसिल मत करो", "कैंसल मत करो", "ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாதீர்கள்",
+                     "ரத்து வேண்டாம்"):
+            result = understand(text)
+            self.assertNotEqual(result["intent"], "rto", text)
+            self.assertTrue(result["conflict"], text)
+
+    def test_only_a_few_emoji_may_stand_in_a_yes(self):
+        """Any other emoji makes it no yes, also for the answer of the LLM."""
+        for text in ("yes 🙏", "ok 👍🏽", "haan 😊", "ok ✔️", "ok 👏"):
+            self.assertEqual(understand(text)["intent"], "yes", text)
+            self.assertTrue(may_confirm(text), text)
+        for text in ("ok ❓", "ok 🚫", "ok 🤔", "👍 🤔"):
+            self.assertNotEqual(understand(text)["intent"], "yes", text)
+            self.assertFalse(may_confirm(text), text)
+        self.assertEqual(understand("please stop 🤔")["intent"], "opt_out")
+
     def test_hindi_needs_whole_words(self):
         """A day or slot inside another word is not one."""
         for text in ("निकल गया क्या", "गुजरात से हूँ"):

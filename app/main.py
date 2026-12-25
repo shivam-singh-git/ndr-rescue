@@ -74,6 +74,14 @@ def _names(environment, name):
     return tuple(part.strip() for part in environment.get(name, "").split(",") if part.strip())
 
 
+def _clock_seconds(environment):
+    """Return the pause of the internal clock. Without any pause it would call the TMS without end."""
+    seconds = _number(environment, "CLOCK_SECONDS", 60)
+    if seconds < 1:
+        raise RuntimeError("the environment variable CLOCK_SECONDS must be at least 1")
+    return seconds
+
+
 def _web_settings(environment):
     """Collect the settings of the web layer."""
     return {
@@ -87,6 +95,8 @@ def _web_settings(environment):
         "pilot_brands": _names(environment, "PILOT_BRANDS"),
         "cookie_secure": environment.get("COOKIE_SECURE") == "1",
         "message_fee_inr": _decimal(environment, "MESSAGE_FEE_INR", 0.0),
+        "internal_clock": environment.get("INTERNAL_CLOCK") == "1",
+        "clock_seconds": _clock_seconds(environment),
     }
 
 
