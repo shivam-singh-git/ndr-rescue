@@ -1,0 +1,468 @@
+"""The conversation agent: it decides what to do, keeps the state and writes to the TMS."""
+
+import datetime
+import json
+import logging
+import threading
+import uuid
+
+from app import dates, db, pii, replies
+from app.tms_client import TmsError
+from app.understand import answer_part, understand
+
+logger = logging.getLogger("agent")
+logging.getLogger("tms").addFilter(pii.HidePincodeFilter())
+
+DEFAULT_SETTINGS = {
+    "reminder_after_seconds": 1800, "handoff_after_seconds": 3600,
+    "ops_contact": "support@dellivery.example", "max_unclear": 2, "api_keys": (),
+}
+SILENT_STATES = ("opted_out", "closed", "needs_human", "human")
+OUTCOMES = {"reattempt": "reattempt", "address": "address_update", "prepaid": "prepaid", "rto": "rto"}
+
+
+class NdrNotFound(Exception):
+    """The TMS has no NDR for this AWB."""
+
+
+class ConversationNotFound(Exception):
+    """No conversation has this id."""
+
+
+def _pending(row):
+    """Return the action that waits for more details or for a yes, or None."""
+    return json.loads(row["pending"] or "null")
+
+
+class Agent:
+    """One agent serves all conversations. Every rule about money, law or the TMS is here as plain code."""
+
+    def __init__(self, database, tms_for_key, now=None, classify=None, settings=None):
+        """Keep the collaborators and create the tables. `classify` is kept for the LLM piece.
+
+        This build accepts sandbox keys in requests, so it stores them to write back after a restart.
+        A production build would read the key of each tenant from a secret store.
+        """
+        self.database = database
+        self.tms_for_key = tms_for_key
+        self.now = now if now is not None else dates.utc_now
+        self.classify = classify
+        self.settings = dict(DEFAULT_SETTINGS, **(settings or {}))
+        self._api_keys = {pii.tenant_id(api_key): api_key for api_key in self.settings["api_keys"]}
+        self._locks = {}
+        self._locks_lock = threading.Lock()
+        self._start_lock = threading.Lock()
+        database.create_schema()
+
+    def _lock_for(self, conversation_id):
+        """Return the one lock of a conversation, so its messages are handled one at a time."""
+        with self._locks_lock:
+            return self._locks.setdefault(conversation_id, threading.Lock())
+
+    def _timestamp(self):
+        """Return the time as ISO-8601 UTC text, which sorts in time order."""
+        return self.now().astimezone(datetime.timezone.utc).isoformat(timespec="microseconds")
+
+    def _row(self, conversation_id):
+        """Read one conversation or raise ConversationNotFound."""
+        row = self.database.one("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
+        if row is None:
+            raise ConversationNotFound(conversation_id)
+        return row
+
+    def _update(self, row, **fields):
+        """Save changed columns, in the database and in the row we hold."""
+        fields["updated_at"] = self._timestamp()
+        db.update_conversation(self.database, row["id"], fields)
+        row.update(fields)
+
+    def _message(self, row, sender, text):
+        """Store one message of the conversation."""
+        db.append_numbered(self.database, "messages", row["id"], {"sender": sender, "text": text, "at": self._timestamp()})
+        self._update(row)
+
+    def _event(self, row, kind, detail=""):
+        """Record one step of the shipment timeline. Details never hold message text."""
+        db.append_numbered(self.database, "events", row["id"], {"kind": kind, "detail": detail, "at": self._timestamp()})
+        logger.info("conversation %s %s %s state %s", row["id"], kind, detail, row["state"])
+
+    def _say(self, row, key, **values):
+        """Send one template in the language of the conversation and return it as the reply list."""
+        text = replies.render(key, row["language"], **values)
+        self._message(row, "agent", text)
+        self._event(row, "AGENT_MESSAGE", key)
+        return [{"text": text}]
+
+    def _client(self, row):
+        """Return the TMS client of the tenant, or fail like an unreachable TMS when we have no key."""
+        api_key = self._api_keys.get(row["tenant"]) or db.tenant_key(self.database, row["tenant"])
+        if api_key is None:
+            raise TmsError("no API key is loaded for this tenant", retryable=True)
+        return self.tms_for_key(api_key)
+
+    def start(self, awb, tms_api_key):
+        """Open the conversation of one NDR and send the opener, but never twice."""
+        item = self.tms_for_key(tms_api_key).get_ndr(awb)
+        if item is None:
+            raise NdrNotFound(awb)
+        tenant = pii.tenant_id(tms_api_key)
+        self._api_keys[tenant] = tms_api_key
+        db.save_tenant_key(self.database, tenant, tms_api_key, self._timestamp())
+        with self._start_lock:
+            row = db.find_conversation(self.database, tenant, item["ndr_id"])
+            if row is None:
+                return self._create(tenant, item)
+            return {"conversation_id": row["id"], "messages": db.agent_messages(self.database, row["id"])}
+
+    def _create(self, tenant, item):
+        """Store a new conversation and send the opener unless the customer opted out."""
+        customer = item["customer"]
+        phone_hash = pii.hash_phone(customer["phone"])
+        opted_out = db.is_opted_out(self.database, phone_hash)
+        conversation_id = "c" + uuid.uuid4().hex[:16]
+        moment = self._timestamp()
+        language = replies.language_for(customer.get("preferred_language"), item["address"].get("city"))
+        db.insert(self.database, "conversations", {
+            "id": conversation_id, "tenant": tenant, "ndr_id": item["ndr_id"], "awb": item["awb"],
+            "brand": item["brand"], "reason_code": item["reason_code"], "language": language,
+            "state": "opted_out" if opted_out else "open", "customer_name": customer.get("name") or "",
+            "phone_hash": phone_hash, "amount": item.get("cod_amount"), "decision_number": 0,
+            "unclear_count": 0, "created_at": moment, "updated_at": moment})
+        row = self._row(conversation_id)
+        self._event(row, "NDR_RECEIVED", item["reason_code"])
+        if opted_out:
+            return {"conversation_id": conversation_id, "messages": []}
+        items = item.get("items") or [{"name": "order"}]
+        messages = self._say(row, replies.opener_key(item["reason_code"]), name=row["customer_name"],
+                             brand=row["brand"], item=items[0]["name"], amount=row["amount"])
+        return {"conversation_id": conversation_id, "messages": messages}
+
+    def receive(self, conversation_id, text):
+        """Handle one customer message and return the replies."""
+        with self._lock_for(conversation_id):
+            row = self._row(conversation_id)
+            self._message(row, "customer", text)
+            self._event(row, "CUSTOMER_MESSAGE")
+            return {"messages": self._answer(row, text)}
+
+    def _answer(self, row, text):
+        """Apply the rules of the state first, then act on what the message means."""
+        found = understand(text)
+        state = row["state"]
+        if state == "opted_out":
+            return []
+        opted_out_elsewhere = db.is_opted_out(self.database, row["phone_hash"])
+        # STOP counts in every state, also when we would otherwise stay silent.
+        if found["intent"] == "opt_out":
+            return self._opt_out(row, found, state not in SILENT_STATES and not opted_out_elsewhere)
+        if opted_out_elsewhere:
+            self._update(row, state="opted_out", pending=None)
+            return []
+        if state in SILENT_STATES:
+            return []
+        if state == "resolved":
+            # A repeated yes only echoes the confirmation, so the booking stays finished.
+            if found["intent"] == "yes":
+                return []
+            self._update(row, state="needs_human")
+            self._event(row, "HANDED_TO_OPS", "after_resolved")
+            return self._say(row, "handoff")
+        return self._act(row, self._read_answer(row, found, text))
+
+    def _read_answer(self, row, found, text):
+        """Read the message after a question for one address part as that part, if it says nothing else."""
+        pending = _pending(row)
+        asked = pending.pop("asked", None) if pending else None
+        if asked is None:
+            return found
+        # The question counts for one message only.
+        self._update(row, pending=db.pending_text(row["pending"], pending))
+        if found[asked] is not None or found["intent"] not in ("address", "unclear"):
+            return found
+        if found["pincode"] not in (None, pending.get("pincode")):
+            return found  # A new pincode is a correction, not the answer.
+        value = answer_part(asked, text)
+        if value is None:
+            return found
+        answer = dict(found, intent="address", line1=None, landmark=None)
+        answer[asked] = value
+        return answer
+
+    def _understood(self, row, found):
+        """Record the intent and switch to the language of the message."""
+        if found["language"]:
+            self._update(row, language=found["language"])
+        self._event(row, "UNDERSTOOD", found["intent"])
+
+    def _act(self, row, found):
+        """Carry out one intent in an open conversation."""
+        self._understood(row, found)
+        intent = found["intent"]
+        awaiting = row["state"] == "awaiting_confirmation"
+        if intent == "unclear" or (intent in ("yes", "no") and not awaiting):
+            return self._redirect(row)
+        self._update(row, unclear_count=0)
+        if intent == "yes":
+            return self._execute(row, _pending(row))
+        if intent == "no":
+            self._update(row, state="open", pending=db.only_sent(row["pending"]))
+            return self._say(row, "ask_again")
+        if intent == "abusive":
+            self._update(row, state="closed", outcome="closed_abuse", pending=db.only_sent(row["pending"]))
+            self._event(row, "CLOSED", "abuse")
+            return self._say(row, "closing_abuse", ops_contact=self.settings["ops_contact"])
+        if intent == "promise_request":
+            self._update(row, state="open")
+            return self._say(row, "no_promise")
+        if intent == "reattempt":
+            return self._reattempt(row, found)
+        if intent == "address":
+            return self._address(row, found)
+        # What is left is prepaid or rto, which need nothing but a yes.
+        self._update(row, state="awaiting_confirmation", pending=db.pending_text(row["pending"], {"kind": intent}))
+        values = {"amount": row["amount"]} if intent == "prepaid" else {}
+        return self._say(row, "confirm_" + intent, **values)
+
+    def _redirect(self, row):
+        """Steer back to the delivery, and give up after too many such messages in a row."""
+        count = row["unclear_count"] + 1
+        self._update(row, unclear_count=count)
+        if count <= self.settings["max_unclear"]:
+            return self._say(row, "redirect")
+        return self._hand_to_ops(row, "not_understood")
+
+    def _hand_to_ops(self, row, why):
+        """Tell the customer that the desk takes over and stop acting."""
+        self._update(row, state="needs_human", outcome="handed_to_ops", pending=db.only_sent(row["pending"]))
+        self._event(row, "HANDED_TO_OPS", why)
+        return self._say(row, "handoff")
+
+    def _draft(self, row, kind):
+        """Return the pending action of this kind, so that details from two messages add up."""
+        pending = _pending(row)
+        if pending and pending["kind"] == kind:
+            return pending
+        return {"kind": kind}
+
+    def _reattempt(self, row, found):
+        """Collect day and slot, then ask the customer to confirm them."""
+        draft = self._draft(row, "reattempt")
+        today = dates.india_date(self.now())
+        named = dates.asked_day(found["day_offset"], found["weekday"], found["day_of_month"], today)
+        if named is not None:
+            # Stored as a date: "tomorrow" must not move when the slot arrives after midnight.
+            draft["date"] = named.isoformat()
+        if found["slot"] is not None:
+            draft["slot"] = found["slot"]
+        question = replies.reattempt_question(draft)
+        if question:
+            self._update(row, state="open", pending=db.pending_text(row["pending"], draft))
+            return self._say(row, question)
+        wanted = datetime.date.fromisoformat(draft["date"])
+        day = dates.bookable_day(wanted, draft["slot"], self.now())
+        key = "confirm_reattempt" if day == wanted else "date_alternative"
+        return self._propose_day(row, draft, day, key)
+
+    def _propose_day(self, row, draft, day, key):
+        """Keep the proposed day as pending and ask for a yes."""
+        draft["date"] = day.isoformat()
+        self._update(row, state="awaiting_confirmation", pending=db.pending_text(row["pending"], draft))
+        return self._say(row, key,**replies.booking_values(day, draft["slot"], row["language"]))
+
+    def _address(self, row, found):
+        """Collect the address parts, check the pincode, then ask the customer to confirm."""
+        draft = self._draft(row, "address")
+        for part in ("line1", "landmark", "pincode"):
+            if found[part] is not None:
+                draft[part] = found[part]
+        pincode = draft.get("pincode")
+        problem = None
+        if pincode is not None and len(pincode) != 6:
+            problem = "pincode_invalid"
+        elif pincode is not None:
+            try:
+                if not self._client(row).check_pincode(pincode)["serviceable"]:
+                    problem = "pincode_not_serviceable"
+            except TmsError as error:
+                self._update(row, state="needs_human", pending=db.pending_text(row["pending"], draft))
+                self._event(row, "HANDED_TO_OPS", "pincode_check_failed %s" % error.status)
+                return self._say(row, "write_failed")
+        if problem:
+            del draft["pincode"]
+        asked = "pincode" if problem else replies.asked_part(draft)
+        if asked:
+            draft["asked"] = asked
+        self._update(row, state="open", pending=db.pending_text(row["pending"], draft))
+        if problem:
+            return self._say(row, problem, pincode=pincode)
+        question = replies.address_question(draft)
+        if question:
+            return self._say(row, question)
+        self._update(row, state="awaiting_confirmation")
+        return self._say(row, "confirm_address", line1=draft["line1"], landmark=draft["landmark"], pincode=pincode)
+
+    def _begin_write(self, row, kind, action):
+        """Give the decision one Idempotency-Key, kept across a crash, and record it before the TMS is called."""
+        key = action.get("key")
+        if key is None:
+            number = row["decision_number"] + 1
+            key = action["key"] = "%s:%d" % (row["id"], number)
+            # One statement, so a restart never finds the number raised and the key lost.
+            pending = row["pending"] if kind == "opt_out" else json.dumps(action)
+            self._update(row, decision_number=number, pending=pending)
+        db.add_write(self.database, key, row["id"], kind, json.dumps(action), self._timestamp())
+        return key
+
+    def _finish_write(self, row, key, error=None):
+        """Mark a write as done or failed and put it on the timeline."""
+        status = "done" if error is None else "failed"
+        db.set_write_status(self.database, key, status, self._timestamp())
+        detail = key if error is None else "%s %s %s" % (key, error.status, error.code)
+        self._event(row, "TMS_WRITE_OK" if error is None else "TMS_WRITE_FAILED", detail)
+
+    def _call_tms(self, row, pending, key):
+        """Make the one TMS call that belongs to this kind of action."""
+        client = self._client(row)
+        awb = row["awb"]
+        if pending["kind"] == "reattempt":
+            client.schedule_reattempt(awb, pending["date"], pending["slot"], "Chosen by the customer on chat", key)
+        elif pending["kind"] == "address":
+            client.update_address(awb, pending["line1"], pending["landmark"], None, pending["pincode"], key)
+        elif pending["kind"] == "prepaid":
+            client.set_prepaid(awb, key)
+        else:
+            client.confirm_rto(awb, "customer_declined", key)
+
+    def _execute(self, row, pending):
+        """Carry out the confirmed action."""
+        kind = pending["kind"]
+        if kind == "reattempt" and "key" not in pending:
+            # Time passed since the question, so the slot may be gone. A sent key keeps its payload.
+            wanted = datetime.date.fromisoformat(pending["date"])
+            day = dates.bookable_day(wanted, pending["slot"], self.now())
+            if day != wanted:
+                return self._propose_day(row, pending, day, "date_alternative")
+        key = self._begin_write(row, kind, pending)
+        try:
+            self._call_tms(row, pending, key)
+        except TmsError as error:
+            self._finish_write(row, key, error)
+            return self._after_failed_write(row, pending, error)
+        self._finish_write(row, key)
+        self._update(row, state="resolved", outcome=OUTCOMES[kind], pending=None, resolved_at=self._timestamp())
+        return self._say(row, "done_" + kind, **replies.done_values(pending, row["language"]))
+
+    def _after_failed_write(self, row, pending, error):
+        """Choose the next step after a refused or failed write."""
+        if error.retryable:
+            # The pending action stays, so that the desk can retry it with the same key.
+            self._update(row, state="needs_human")
+            return self._say(row, "write_failed")
+        if error.code == "OPTED_OUT":
+            self._record_opt_out(row)
+            return []
+        if pending["kind"] not in ("reattempt", "address"):
+            return self._hand_to_ops(row, "write_refused")
+        self._update(row, state="open", pending=None)
+        if pending["kind"] == "reattempt":
+            return self._say(row, "ask_day_and_slot")
+        return self._say(row, "pincode_not_serviceable", pincode=pending["pincode"])
+
+    def _record_opt_out(self, row):
+        """Remember the phone and silence this conversation."""
+        db.add_opt_out(self.database, row["phone_hash"], self._timestamp())
+        self._update(row, state="opted_out", pending=None)
+        self._event(row, "OPTED_OUT")
+
+    def _opt_out(self, row, found, confirm):
+        """Stop messaging first, then tell the TMS, so a TMS failure cannot undo the STOP."""
+        self._understood(row, found)
+        self._record_opt_out(row)
+        # A rescued delivery stays counted as rescued when the customer stops later.
+        if row["outcome"] is None:
+            self._update(row, outcome="opt_out")
+        self._send_opt_out(row, self._begin_write(row, "opt_out", {}))
+        if confirm:
+            return self._say(row, "opt_out_confirm")
+        return []
+
+    def _send_opt_out(self, row, key):
+        """Tell the TMS about a STOP. A failure stays on record, and tick() sends it again."""
+        try:
+            self._client(row).opt_out(row["awb"], key)
+        except TmsError as error:
+            self._finish_write(row, key, error)
+        else:
+            self._finish_write(row, key)
+
+    def tick(self):
+        """Send the due reminders, hand silent conversations to the desk and repeat unsent opt-outs."""
+        for write in db.unsent_opt_outs(self.database):
+            with self._lock_for(write["conversation_id"]):
+                self._send_opt_out(self._row(write["conversation_id"]), write["idempotency_key"])
+        counts = {"reminders": 0, "handed_to_ops": 0}
+        rows = self.database.query("SELECT id FROM conversations WHERE state IN ('open', 'awaiting_confirmation')")
+        for found in rows:
+            with self._lock_for(found["id"]):
+                done = self._tick_one(self._row(found["id"]))
+            if done:
+                counts[done] += 1
+        return counts
+
+    def _tick_one(self, row):
+        """Handle the silence of one conversation and return what was done, or None."""
+        if row["state"] not in ("open", "awaiting_confirmation") or db.is_opted_out(self.database, row["phone_hash"]):
+            return None
+        last = db.last_message(self.database, row["id"])
+        if last is None or last["sender"] != "agent":
+            return None
+        silent_seconds = (self.now() - datetime.datetime.fromisoformat(last["at"])).total_seconds()
+        if row["reminder_at"] is None:
+            if silent_seconds < self.settings["reminder_after_seconds"]:
+                return None
+            self._update(row, reminder_at=self._timestamp())
+            self._say(row, "reminder", name=row["customer_name"], brand=row["brand"])
+            self._event(row, "REMINDER_SENT")
+            return "reminders"
+        # Counted from our last message: a reply after the reminder starts the waiting again.
+        if silent_seconds < self.settings["handoff_after_seconds"]:
+            return None
+        self._update(row, state="needs_human", outcome="no_reply")
+        self._event(row, "HANDED_TO_OPS", "no_reply")
+        return "handed_to_ops"
+
+    def take_over(self, conversation_id):
+        """Let a person handle the conversation. The agent stays silent until hand_back."""
+        with self._lock_for(conversation_id):
+            row = self._row(conversation_id)
+            if row["state"] == "opted_out":
+                return
+            self._update(row, state="human", pending=db.only_sent(row["pending"]), unclear_count=0)
+            self._event(row, "HUMAN_TAKEOVER")
+
+    def hand_back(self, conversation_id):
+        """Give a taken-over conversation back to the agent."""
+        with self._lock_for(conversation_id):
+            row = self._row(conversation_id)
+            if row["state"] == "human":
+                self._update(row, state="open")
+                self._event(row, "HANDED_BACK")
+
+    def send_as_human(self, conversation_id, text):
+        """Store a message of the desk, unless the customer told us to stop."""
+        with self._lock_for(conversation_id):
+            row = self._row(conversation_id)
+            if db.is_opted_out(self.database, row["phone_hash"]):
+                raise ValueError("this customer opted out of messages")
+            self._message(row, "human", text)
+            self._event(row, "HUMAN_MESSAGE")
+
+    def conversation(self, conversation_id):
+        """Return one conversation with its messages and timeline, for the desk."""
+        row = self._row(conversation_id)
+        return db.conversation_view(self.database, row, _pending(row))
+
+    def list_conversations(self, state=None, reason_code=None, language=None, brand=None, limit=200):
+        """Return the newest conversations first, filtered by the values that are given."""
+        wanted = {"state": state, "reason_code": reason_code, "language": language, "brand": brand}
+        return db.newest_conversations(self.database, wanted, limit)

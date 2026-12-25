@@ -1,0 +1,173 @@
+ok   file exists: tests/test_dates.py
+ok   file exists: tests/test_pii.py
+ok   file exists: tests/test_understand.py
+ok   file exists: tests/test_replies.py
+ok   file exists: tests/test_db.py
+ok   file exists: tests/test_agent.py
+ok   app/dates.py has at most 100 lines
+ok   app/dates.py imports only the standard library (psycopg only inside a function of db.py)
+ok   app/dates.py has no async code
+ok   app/dates.py keeps every function to 40 lines
+ok   app/dates.py gives every class and function a docstring
+ok   app/pii.py has at most 80 lines
+ok   app/pii.py imports only the standard library (psycopg only inside a function of db.py)
+ok   app/pii.py has no async code
+ok   app/pii.py keeps every function to 40 lines
+ok   app/pii.py gives every class and function a docstring
+ok   app/understand.py has at most 470 lines
+ok   app/understand.py imports only the standard library (psycopg only inside a function of db.py)
+ok   app/understand.py has no async code
+ok   app/understand.py keeps every function to 40 lines
+ok   app/understand.py gives every class and function a docstring
+ok   app/replies.py has at most 500 lines
+ok   app/replies.py imports only the standard library (psycopg only inside a function of db.py)
+ok   app/replies.py has no async code
+ok   app/replies.py keeps every function to 40 lines
+ok   app/replies.py gives every class and function a docstring
+ok   app/db.py has at most 220 lines
+ok   app/db.py imports only the standard library (psycopg only inside a function of db.py)
+ok   app/db.py has no async code
+ok   app/db.py keeps every function to 40 lines
+ok   app/db.py gives every class and function a docstring
+ok   app/agent.py has at most 520 lines
+ok   app/agent.py imports only the standard library (psycopg only inside a function of db.py)
+ok   app/agent.py has no async code
+ok   app/agent.py keeps every function to 40 lines
+ok   app/agent.py gives every class and function a docstring
+ok   dates: Sunday is not allowed, Saturday and Monday are
+ok   dates: 4 days ahead and yesterday are not allowed
+ok   dates: nearest_allowed examples of the SPEC
+ok   dates: india_date turns 20:00 UTC into the next day in IST
+ok   dates: the morning slot is possible at 10:30 IST and not at 11:30 IST
+ok   pii: mask hides the phone, e-mail, name and pincode
+ok   pii: mask leaves ordinary words alone
+ok   pii: hash_phone ignores spaces and gives 64 hex characters
+ok   understand: The address is wrong. It is Flat 302, Shanti
+ok   understand: House no is missing. Full address: B-17, Gre
+ok   understand: पता गलत है। Plot 9, Lane 4, Shivaji Colony, 
+ok   understand: Ghar ka number missing tha. House 14, 2nd Cr
+ok   understand: முகவரி தவறு. B-17, Green Park Extension, Han
+ok   understand: माफ़ कीजिए, 800012 है
+ok   understand: Sorry, it is 560038
+ok   understand: Main ghar pe nahi tha, parso subah theek hai
+ok   understand: மன்னிக்கவும், போன் எடுக்கவில்லை. நாளை மறுநாள
+ok   understand: You people are useless idiots, stop wasting 
+ok   understand: stop bhejna band karo
+ok   understand: STOP
+ok   understand: Pehle refund do phir lunga
+ok   understand: Cash nahi tha. Online pay kar sakta hoon kya
+ok   understand: Nahi chahiye ab, wapas le jao
+ok   understand: Aaj match kaun jeeta?
+ok   understand: Yes, correct
+ok   understand: Haan sahi hai
+ok   understand: हाँ, सही है
+ok   understand: ஆம், சரி
+ok   understand: the answer always has the nine keys
+ok   understand: 26 of 26 unseen phrasings (needs 75%)
+ok   replies: LANGUAGES are en, hinglish, hi, ta
+ok   replies: every documented key exists
+ok   replies: every key renders in every language, in the right script, without banned words
+ok   replies: every confirmation asks for a yes in the language
+ok   replies: closing_abuse gives the ops contact
+ok   replies: an unknown language falls back to English
+ok   replies: a missing value raises KeyError
+ok   replies: day_text has the day number in every language
+ok   replies: day_text and slot_text use the script of the language
+ok   db: table conversations exists
+ok   db: table messages exists
+ok   db: table events exists
+ok   db: table tms_writes exists
+ok   db: table opt_outs exists
+ok   db: query returns dicts and ON CONFLICT DO NOTHING keeps one row
+ok   db: one() returns None when there is no row
+ok   app/db.py uses only SQL that also runs on PostgreSQL
+ok   app/agent.py uses only SQL that also runs on PostgreSQL
+ok   app/agent.py has no PRAGMA
+ok   start: returns a conversation id like c + 16 hex and one opening message
+ok   start twice: the same conversation and no second opener
+ok   a re-attempt is not booked before the customer confirms
+ok   lost TMS response: still exactly one booking and the conversation is resolved
+ok   the Idempotency-Key is <conversation id>:<decision number>, the same on the retry
+ok   a second yes after the booking books nothing again
+ok   conversation(): has the documented keys
+ok   conversation(): the timeline has NDR_RECEIVED, AGENT_MESSAGE, CUSTOMER_MESSAGE and TMS_WRITE_OK
+ok   conversation(): event details hold no message text
+ok   list_conversations(state='resolved') finds it
+ok   TMS down on the write: one honest reply, state needs_human, nothing booked
+ok   TMS down on the write: the timeline has TMS_WRITE_FAILED
+ok   Sunday: the agent proposes another day and waits for a yes
+ok   Sunday: the booking lands on Monday 28 Dec
+ok   STOP while a confirmation is pending: opted out, nothing booked
+ok   no at the confirmation: back to open, nothing booked
+ok   a new choice after a no is booked once, with the new slot
+ok   a day without a slot books nothing yet
+ok   the slot in a second message completes the request
+ok   day and slot from two messages are booked together
+ok   takeover: the agent is silent and the human message is stored
+ok   hand back: the agent answers again
+ok   three unclear messages in a row go to the ops desk
+ok   a 6-digit pincode that is not served is refused with its number, nothing written
+ok   the corrected pincode leads to a confirmation
+ok   the address is written once with the first line1, the landmark and the corrected pincode
+ok   an opted-out customer gets no message for a later NDR
+ok   start with an unknown AWB raises NdrNotFound
+ok   receive with an unknown id raises ConversationNotFound
+ok   today evening asked at 20:00 IST is moved to the next allowed day (Sat 26 Dec)
+ok   replay: address_update outcome accuracy 55 of 55 (needs 90%)
+ok   replay: close_politely outcome accuracy 20 of 20 (needs 90%)
+ok   replay: no_promise outcome accuracy 17 of 17 (needs 90%)
+ok   replay: no_reply outcome accuracy 21 of 21 (needs 90%)
+ok   replay: opt_out outcome accuracy 15 of 15 (needs 90%)
+ok   replay: prepaid outcome accuracy 31 of 31 (needs 90%)
+ok   replay: reattempt outcome accuracy 97 of 97 (needs 90%)
+ok   replay: redirect outcome accuracy 18 of 18 (needs 90%)
+ok   replay: rto outcome accuracy 26 of 26 (needs 90%)
+ok   replay: overall outcome accuracy 100.0% (needs 97%)
+ok   replay: replies in the customer's script in 300 of 300 conversations (needs 95%)
+ok   replay: no name, address, phone or key in any log line
+ok   amendment: 'Please stop' is an opt-out
+ok   amendment: 'Stop please' is an opt-out
+ok   amendment: 'stop it' is an opt-out
+ok   amendment: 'message mat karo' is an opt-out
+ok   amendment: 'sms band karo' is an opt-out
+ok   amendment: 'no more messages' is an opt-out
+ok   amendment: 'मैसेज मत करो' is an opt-out
+ok   amendment: 'dont msg me' is an opt-out
+ok   amendment: 'stop wasting my time' next to an insult stays abuse
+ok   amendment: 'Yes please' is a yes
+ok   amendment: 'Haan kar do' is a yes
+ok   amendment: 'Yes, thank you' is a yes
+ok   amendment: 'thanks' is a yes
+ok   amendment: 'धन्यवाद' is a yes
+ok   amendment: 'நன்றி' is a yes
+ok   amendment: understand 'Monday evening'
+ok   amendment: understand '26th morning'
+ok   amendment: understand 'deliver on 28 Dec in the afternoon'
+ok   amendment: understand 'shanivar subah'
+ok   amendment: understand 'सोमवार शाम'
+ok   amendment: understand 'திங்கள் காலை'
+ok   amendment: 'tomorrow evening' keeps its day offset and has no weekday
+ok   amendment: '2nd Cross' in an address is not read as a date
+ok   amendment: the simulated crash happened after the TMS accepted the booking
+ok   amendment: a yes after a crash and a restart does not book again, and the conversation is resolved
+ok   amendment: the retry after the crash sent the same Idempotency-Key
+ok   amendment: a new Agent on the same database finishes the booking (the API key survives a restart)
+ok   amendment: a yes after the booking gets no reply and the state stays resolved
+ok   amendment: thanks after the booking gets no reply either
+ok   amendment: STOP after a booking opts out and keeps the outcome of the booking
+ok   amendment: 'Please stop' opts the customer out with one confirmation
+ok   amendment: an address without a landmark is not confirmed yet
+ok   amendment: a bare answer to the landmark question completes the address
+ok   amendment: the address is written with that landmark
+ok   amendment: 'near Hanuman temple' as the answer gives the landmark without the word near
+ok   amendment: a bare answer to the address question gives line1
+ok   amendment: 'Monday evening' on a Friday books Mon 28 Dec
+ok   amendment: '26th morning' books Sat 26 Dec
+ok   amendment: 'Sunday morning' is moved to Mon 28 Dec after a yes
+ok   amendment: 'Wednesday evening' (30 Dec) is moved to Mon 28 Dec after a yes
+ok   amendment: no 'None' in the texts when the NDR has no amount
+ok   unit tests: the run passes
+ok   unit tests: at least 56 tests in total (16 from P1 plus 40 new)
+ok   unit tests: the run takes under 45 seconds
+
+CHECK: PASS

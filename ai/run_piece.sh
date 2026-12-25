@@ -4,7 +4,7 @@
 #   1. A worker (Sonnet) writes the code from ai/<piece>/SPEC.md.
 #   2. The checks in ai/<piece>/check.py run.
 #   3. A fresh, independent verifier (Opus) judges the result and writes ai/<piece>/VERDICT.md.
-#   4. On FAIL the worker gets the verdict and fixes it. Three rounds at most.
+#   4. On FAIL the worker gets the verdict and fixes it. Five rounds at most.
 #   5. The piece is committed only after VERDICT: PASS.
 #
 # The agents run with no network tools, no plugins and no settings of the machine.
@@ -16,6 +16,8 @@
 set -u
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 cd "$(dirname "$0")/.." || exit 9
+# Use the project virtual environment when it exists, so that python3 has the packages of requirements.txt.
+[ -d .venv ] && export PATH="$PWD/.venv/bin:$PATH"
 
 PIECE="$1"
 TITLE="$2"
@@ -88,10 +90,10 @@ commit_piece() {
 }
 
 [ -f "$DIR/SPEC.md" ] && [ -f "$DIR/check.py" ] || { echo "missing $DIR/SPEC.md or $DIR/check.py"; exit 9; }
-shasum -a 256 "$DIR/SPEC.md" "$DIR/check.py" > "$SPEC_HASHES"
+shasum -a 256 "$DIR"/SPEC.md "$DIR"/*.py > "$SPEC_HASHES"
 say "piece $PIECE starts at round $FIRST_ROUND"
 
-for ROUND in 1 2 3; do
+for ROUND in 1 2 3 4 5; do
   [ "$ROUND" -lt "$FIRST_ROUND" ] && continue
 
   # ---- the worker
@@ -108,7 +110,8 @@ for ROUND in 1 2 3; do
     wait_for "ndr-$PIECE-worker$ROUND" 2400
     RESULT=$?
     say "round $ROUND: worker ended (0 done, 1 timeout, 2 blocked): $RESULT"
-    [ "$RESULT" -eq 0 ] || exit 2
+    # 2 means the worker stopped with a question. The checks below decide whether its work is good.
+    [ "$RESULT" -eq 1 ] && exit 2
   fi
 
   # ---- the checks
@@ -149,5 +152,5 @@ for ROUND in 1 2 3; do
   fi
 done
 
-say "piece $PIECE did not pass in three rounds"
+say "piece $PIECE did not pass in five rounds"
 exit 1

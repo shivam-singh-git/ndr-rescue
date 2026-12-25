@@ -97,6 +97,7 @@ Address parsing (code only, because an address must never be sent to an LLM):
 4. Split the clause at commas. Remove the pincode and its label (pincode, pin code, pin, पिनकोड, பின்கோடு) from the part that holds it. Drop that part if nothing else is left of it.
 5. The landmark is the part with a landmark marker: it starts with near, landmark, opposite, opp, behind, beside or "next to", or it ends with "ke paas", "के पास", "के सामने", "அருகில்" or "அருகே". `landmark` is that part without the marker.
 6. `line1` is the other parts joined with `", "`. Nothing left means `None`.
+7. A `line1` without any digit is not an address line: set it to `None`. So `Sorry, it is 560038` gives only a pincode. When the agent merges such a message into a pending address, a part that is `None` never replaces a part that is already known.
 
 Examples that must hold exactly:
 
@@ -145,7 +146,7 @@ Rules for the texts:
 
 - All four languages for every key. `hi` in Devanagari, `ta` in Tamil script, `hinglish` and `en` in Roman script. Brand names, item names and addresses stay as they are.
 - Short and polite, like a WhatsApp message: at most 320 characters before the values go in.
-- Banned in every template, in any case: discount, refund, cashback, free delivery, offer, chhoot, छूट, रिफंड, डिस्काउंट, तळ्ळुपडि is not a word; the Tamil ones are தள்ளுபடி and பணம் திரும்ப.
+- Banned in every template, in any case: discount, refund, cashback, free delivery, offer, chhoot, छूट, रिफंड, डिस्काउंट, தள்ளுபடி, பணம் திரும்ப.
 - `day` and `slot` values are passed already rendered by `day_text` and `slot_text`.
 
 ## `app/db.py`
@@ -248,3 +249,27 @@ For each conversation in state `open` or `awaiting_confirmation` whose last mess
 ## Tests
 
 `unittest`, at least 40 test methods over the six test files, under 30 seconds in total, no real sleeping. `tests/test_agent.py` uses `tests.fake_tms.FakeTms`, a `TmsClient` with `sleep=lambda seconds: None` and a `RateLimiter(limit=100000, reserve=0)`, an in-memory database and a fake clock. Cover every branch of `receive`, the Sunday rule, a lost TMS response (still exactly one booking), a failed TMS (state `needs_human`), `tick`, takeover, and that no log line holds a name, an address or a key.
+
+## Amendments after the first verdict (2026-12-25)
+
+The independent verifier found one way to book twice and several gaps in this SPEC. These amendments override the text above where they differ. Keep everything that already works.
+
+New line limits: `agent.py` 520, `understand.py` 470, `replies.py` 500, `db.py` 220.
+
+1. **One key per decision, also across a crash** (verdict finding 1). The `Idempotency-Key` of a decision is stored inside the pending action in the same database update that raises the decision number. A yes that finds a pending action with a key sends that key again and never takes a new number. The pending action is dropped only when the write is done, refused for good, or replaced by a different choice of the customer. A test must kill the agent after the TMS accepted a write and before the result was saved, then send the yes again through a new `Agent` on the same database: one booking.
+2. **API keys survive a restart.** Add a table `tenant_keys` (`tenant` primary key, `api_key`, `updated_at`). `start` saves the key of the tenant there. `_client` uses the key in memory and falls back to this table. So a new `Agent` on the same database can finish a conversation without `settings["api_keys"]` (keep that setting, it does no harm). Trade-off to state in the docstring: this build accepts sandbox keys in requests, so it must keep them to write back later; a production build would read each tenant's key from a secret store.
+3. **State `resolved`** (finding 2): a `yes` gets no reply and changes nothing. Any other message gets `handoff` once and moves to `needs_human`, as before.
+4. **Stop with polite words** (finding 3): rule 1 of `understand` also covers a message whose words are only `stop` plus polite fillers (please, pls, plz, kindly, now, it): "Please stop", "Stop please", "stop it" are `opt_out`. "stop wasting my time" next to an insult stays `abusive`. Also read these as `opt_out` in rule 4: "message mat karo", "मैसेज मत करो", "sms band karo", "dont msg me", "no more messages".
+5. **Thanks are a yes**: thanks, thank you, thx, dhanyavaad, shukriya, धन्यवाद, शुक्रिया, நன்றி count as yes-words, alone or next to other yes-words. "Yes please", "Haan kar do" and "Yes, thank you" are `yes` (finding 6).
+6. **A STOP after a finished booking** (finding 10) keeps the outcome of the booking. The state becomes `opted_out`. Only a conversation without an outcome gets the outcome `opt_out`.
+7. **No amount** (finding 11): when the NDR has no `cod_amount`, the opener and the prepaid confirmation must not print "None". Use a wording without the amount (a second template, or an empty amount that reads well).
+8. **Answers to our own questions** (finding 12). When the agent asks for exactly one missing part of an address, it stores which one in the pending action, for example `"asked": "landmark"`. The next message is then read like this:
+   - If `understand` finds that part, or another clear intent (opt_out, abusive, yes, no, rto, prepaid, promise_request, reattempt), act on that as usual.
+   - Otherwise take the message itself as the answer: for `landmark` the text without a leading near, opposite, opp, behind, beside, "next to" or landmark and without a trailing "ke paas", "के पास", "அருகில்", "அருகே"; for `line1` the text when it holds a digit; for `pincode` the first run of 5 to 7 digits. Trim it and cap it at 120 characters.
+   - Example: "The address is wrong. It is Flat 302, Shanti Apartments, Sector 21, pincode 560038" (no landmark), the agent asks for the landmark, the customer writes "SBI ATM" or "near SBI ATM": the landmark is `SBI ATM` and the agent confirms the whole address.
+9. **Weekdays and dates.** `understand` returns two more keys, `weekday` (0 for Monday to 6 for Sunday, or `None`) and `day_of_month` (1 to 31, or `None`). They belong to rule 9, so a message with one of them is a `reattempt`.
+   - Weekday names: English (monday, mon, tuesday, tue, ...), Hinglish (somvar, mangalvar, budhvar, guruvar, shukravar, shanivar, ravivar, itwar), Hindi (सोमवार, मंगलवार, बुधवार, गुरुवार, शुक्रवार, शनिवार, रविवार), Tamil (திங்கள், செவ்வாய், புதன், வியாழன், வெள்ளி, சனி, ஞாயிறு).
+   - A day of the month: a number from 1 to 31 followed by st, nd, rd or th ("26th"), or next to a month name in English ("26 Dec", "Dec 26", "26 December"), or next to date, tarikh, तारीख or தேதி.
+   - The agent turns them into a date: for a weekday, the first day from today on (today included) that has this weekday; for a day of the month, the first date from today on that has this day number. `day_offset` wins when the message has both. Then the usual rule applies: allowed days are confirmed, other days get `date_alternative` with `nearest_allowed`.
+   - Examples with today = Fri 2026-12-25: "Monday evening" is 2026-12-28; "26th morning" is 2026-12-26; "Sunday morning" gets the alternative Mon 2026-12-28; "Wednesday evening" (30 Dec, outside the window) gets the alternative Mon 2026-12-28.
+10. Fix the other findings of the verdict that are marked should fix (4, 5, 7, 8, 9) if they are not fixed yet, and the wording notes of finding 19.
