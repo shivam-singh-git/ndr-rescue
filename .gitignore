@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets and local settings: never commit these
+.env
+*.key
+
+# Local data
+*.db
+*.db-wal
+*.db-shm
+data/
+
+# The contest pilot pack is downloaded, not committed
+pack/
+
+# OS
+.DS_Store
