@@ -5,6 +5,7 @@ import logging
 
 import flask
 
+from app import pages
 from app.agent import ConversationNotFound, NdrNotFound
 from app.metrics import compute_metrics
 from app.poller import poll_new_ndrs
@@ -71,7 +72,8 @@ def _check_request(settings):
         token = flask.request.headers.get("X-Internal-Token", "")
         if not _same_secret(token, settings["internal_token"]):
             raise ApiError(403, "FORBIDDEN", "wrong or missing token")
-    if flask.request.method == "POST" and flask.request.get_data():
+    # Only the API takes JSON. The pages post ordinary forms.
+    if flask.request.method == "POST" and path.startswith(("/api/", "/internal/")) and flask.request.get_data():
         _json_body()  # Also routes that read nothing refuse a body that is not an object.
 
 
@@ -180,7 +182,7 @@ def _list_limit():
     return int(text)
 
 
-def _register_desk_views(app, agent):
+def _register_desk_views(app, agent, settings):
     """Add the routes with which the desk reads."""
 
     @app.get("/api/console/conversations")
@@ -202,7 +204,8 @@ def _register_desk_views(app, agent):
     @app.get("/api/console/metrics")
     def console_metrics():
         """Show the numbers of all conversations."""
-        return flask.jsonify(compute_metrics(agent.database, usd_inr=agent.settings.get("usd_inr", 90.0)))
+        return flask.jsonify(compute_metrics(agent.database, usd_inr=agent.settings.get("usd_inr", 90.0),
+                                             message_fee_inr=settings.get("message_fee_inr", 0.0)))
 
 
 def _register_desk_actions(app, agent):
@@ -256,21 +259,25 @@ def _create_sandbox_ndr(client, reason_code, language, customer_name):
         raise
 
 
+def make_test_ndr(agent, settings, body):
+    """Create a sandbox NDR and start its conversation, for the API route and the console form."""
+    api_key = _demo_key(settings)
+    reason_code = _text_field(body, "reason_code")
+    language = _text_field(body, "language")
+    customer_name = _text_field(body, "customer_name")
+    item = _create_sandbox_ndr(agent.tms_for_key(api_key), reason_code, language, customer_name)
+    conversation_id = agent.start_with_ndr(item, api_key)["conversation_id"]
+    return {"conversation_id": conversation_id, "awb": item["awb"], "chat_url": "/chat/" + conversation_id}
+
+
 def _register_test_ndr(app, agent, settings):
     """Add the button that makes a sandbox NDR for a demo."""
 
     @app.post("/api/console/test-ndr")
     def test_ndr():
-        """Create a sandbox NDR and start its conversation."""
-        api_key = _demo_key(settings)
-        body = _json_body()
-        reason_code = _text_field(body, "reason_code")
-        language = _text_field(body, "language")
-        customer_name = _text_field(body, "customer_name")
-        item = _create_sandbox_ndr(agent.tms_for_key(api_key), reason_code, language, customer_name)
-        conversation_id = agent.start_with_ndr(item, api_key)["conversation_id"]
-        answer = {"conversation_id": conversation_id, "awb": item["awb"], "chat_url": "/chat/" + conversation_id}
-        return flask.jsonify(answer), 201
+        """Answer the new conversation of a sandbox NDR."""
+        _demo_key(settings)  # Without a key that is the answer, whatever the body holds.
+        return flask.jsonify(make_test_ndr(agent, settings, _json_body())), 201
 
 
 def _register_scheduler(app, agent, settings):
@@ -313,8 +320,9 @@ def create_app(agent, settings):
     _register_hooks(app, agent)
     _register_chat(app, agent)
     _register_login(app, settings)
-    _register_desk_views(app, agent)
+    _register_desk_views(app, agent, settings)
     _register_desk_actions(app, agent)
     _register_test_ndr(app, agent, settings)
     _register_scheduler(app, agent, settings)
+    pages.register(app, agent, settings)
     return app

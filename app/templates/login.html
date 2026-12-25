@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{# Under "no-referrer" a browser posts forms with "Origin: null", which the console refuses.
+   "same-origin" lets it name this site, and still sends nothing to other sites. #}
+{% block head %}<meta name="referrer" content="same-origin">{% endblock %}
+{% block title %}Log in - Ops console{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block body %}
+<main class="panel login">
+  <h1>Ops console</h1>
+  {# "_top": when a session ends, this page can appear inside a frame of the console. #}
+  <form id="login-form" method="post" action="/console/login" target="_top">
+    <label for="password">Password</label>
+    <input id="password" type="password" name="password" required autofocus autocomplete="current-password">
+    <button type="submit" class="primary">Log in</button>
+  </form>
+  {% if wrong %}<p class="note" role="alert">That password is not right.</p>{% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{# See login.html for why the console pages set their own referrer rule. #}
+{% block head %}<meta name="referrer" content="same-origin">{% endblock %}
+{% block title %}Ops console{% endblock %}
+{% block body_class %}console-page{% endblock %}
+{% macro choices(name, label, options, everything) %}
+<label>{{ label }}
+  <select name="{{ name }}">
+    <option value="">{{ everything }}</option>
+    {% for value, text in options %}
+    <option value="{{ value }}" {% if query.get(name) == value %}selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+{% block body %}
+<header class="topbar">
+  <h1>Ops console</h1>
+  <form method="post" action="/console/logout"><button type="submit">Log out</button></form>
+</header>
+<main class="console">
+  {% if note %}<p class="note" role="alert">{{ note }}</p>{% endif %}
+  <form id="filters" class="panel row" method="get" action="/console">
+    {{ choices("state", "State", states.items(), "Any state") }}
+    {{ choices("reason_code", "Reason", reasons.items(), "Any reason") }}
+    {{ choices("language", "Language", languages.items(), "Any language") }}
+    <label>Brand
+      <select name="brand">
+        <option value="">Any brand</option>
+        {% for brand in brands %}
+        <option value="{{ brand }}" {% if query.get("brand") == brand %}selected{% endif %}>{{ brand }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Scope
+      <select name="scope">
+        <option value="demo">Demo tenant</option>
+        <option value="all" {% if query.get("scope") == "all" %}selected{% endif %}>All tenants</option>
+      </select>
+    </label>
+    <label>Name or AWB
+      <input type="text" name="q" value="{{ query.get('q', '') }}">
+    </label>
+    <button type="submit">Apply</button>
+  </form>
+  <form id="test-ndr-form" class="panel row" method="post" action="/console/test-ndr">
+    <strong>Try the whole flow</strong>
+    <label>Reason
+      <select name="reason_code">
+        {% for value, text in reasons.items() %}<option value="{{ value }}">{{ text }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Language
+      <select name="language">
+        {% for value, text in languages.items() %}<option value="{{ value }}">{{ text }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Customer name
+      <input type="text" name="customer_name" maxlength="80" required>
+    </label>
+    <button type="submit" class="primary">Make a test NDR</button>
+  </form>
+  <iframe id="list-frame" title="Conversations" src="{{ list_url }}"></iframe>
+</main>
+{% endblock %}

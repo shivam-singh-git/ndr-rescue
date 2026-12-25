@@ -197,7 +197,7 @@ def newest_conversations(database, wanted, limit):
     conditions = [column + " = ?" for column, value in wanted.items() if value is not None]
     parameters = [value for value in wanted.values() if value is not None]
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
-    sql = ("SELECT id, awb, brand, reason_code, language, state, outcome, customer_name, created_at, updated_at "
+    sql = ("SELECT id, tenant, awb, brand, reason_code, language, state, outcome, customer_name, created_at, updated_at "
            "FROM conversations" + where + " ORDER BY created_at DESC, id DESC LIMIT ?")
     return database.query(sql, tuple(parameters) + (limit,))
 

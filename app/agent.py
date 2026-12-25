@@ -714,7 +714,7 @@ class Agent:
         row = self._row(conversation_id)
         return db.conversation_view(self.database, row, _pending(row))
 
-    def list_conversations(self, state=None, reason_code=None, language=None, brand=None, limit=200):
+    def list_conversations(self, state=None, reason_code=None, language=None, brand=None, limit=200, tenant=None):
         """Return the newest conversations first, filtered by the values that are given."""
-        wanted = {"state": state, "reason_code": reason_code, "language": language, "brand": brand}
+        wanted = {"state": state, "reason_code": reason_code, "language": language, "brand": brand, "tenant": tenant}
         return db.newest_conversations(self.database, wanted, limit)

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{# See login.html for why the console pages set their own referrer rule. #}
+{% block head %}<meta name="referrer" content="same-origin">{% endblock %}
+{% block title %}{{ customer_name }} - Ops console{% endblock %}
+{% block body_class %}console-page{% endblock %}
+{% block body %}
+<header class="topbar">
+  <a href="/console">&larr; All conversations</a>
+  <a id="chat-link" href="/chat/{{ view.id }}" target="_blank" rel="noopener">Open the customer's chat</a>
+</header>
+<main class="console">
+  {% if note %}<p class="note" role="alert">{{ note }}</p>{% endif %}
+  <section class="panel">
+    <h1>{{ customer_name }}</h1>
+    <dl class="facts">
+      <div><dt>AWB</dt><dd class="num">{{ view.awb }}</dd></div>
+      <div><dt>Brand</dt><dd>{{ view.brand }}</dd></div>
+      <div><dt>Reason</dt><dd>{{ reason }}</dd></div>
+      <div><dt>State</dt><dd class="state state-{{ view.state }}">{{ state_name }}</dd></div>
+      <div><dt>Outcome</dt><dd>{{ outcome }}</dd></div>
+    </dl>
+    <div class="row">
+      {% if view.state not in ("human", "opted_out") %}
+      <form method="post" action="/console/c/{{ view.id }}/takeover">
+        <button id="takeover-button" type="submit" class="take">Take over</button>
+      </form>
+      {% endif %}
+      {% if view.state == "human" %}
+      <form method="post" action="/console/c/{{ view.id }}/handback">
+        <button id="handback-button" type="submit">Hand back to the agent</button>
+      </form>
+      {% endif %}
+      {% if can_retry %}
+      <form method="post" action="/console/c/{{ view.id }}/retry">
+        <button id="retry-button" type="submit">Retry the TMS write</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if view.state == "human" %}
+    <form id="desk-message-form" class="row" method="post" action="/console/c/{{ view.id }}/message">
+      <input class="grow" type="text" name="text" maxlength="1000" required aria-label="Message to the customer">
+      <button type="submit" class="primary">Send</button>
+    </form>
+    {% endif %}
+  </section>
+  <iframe id="thread-frame" title="Messages and timeline" src="/console/c/{{ view.id }}/thread#newest"></iframe>
+</main>
+{% endblock %}

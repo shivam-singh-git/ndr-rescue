@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="4; url=/chat/{{ view.id }}/messages#newest">{% endblock %}
+{% block title %}Messages{% endblock %}
+{% block body_class %}frame{% endblock %}
+{% block body %}
+<main class="messages">
+  {% for message in messages %}
+  <article class="bubble from-{{ message.sender }}" {% if loop.last %}id="newest"{% endif %}>
+    {% if message.sender == "human" %}<span class="who">Support team</span>{% endif %}
+    <p class="text">{{ message.text }}</p>
+    <time class="num">{{ message.time }}</time>
+  </article>
+  {% else %}
+  <p class="empty">There are no messages because nothing has been sent to you here.</p>
+  {% endfor %}
+</main>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="4; url=/console/c/{{ view.id }}/thread#newest">{% endblock %}
+{% block title %}Messages and timeline{% endblock %}
+{% block body_class %}frame{% endblock %}
+{% block body %}
+<main class="thread">
+  <section aria-label="Messages">
+    <h2>Messages</h2>
+    {% for message in messages %}
+    <article class="bubble from-{{ message.sender }}" {% if loop.last %}id="newest"{% endif %}>
+      <span class="who">{{ message.who }}</span>
+      <p class="text">{{ message.text }}</p>
+      <time class="num">{{ message.time }}</time>
+    </article>
+    {% else %}
+    <p class="empty">There are no messages because nothing has been sent in this conversation.</p>
+    {% endfor %}
+  </section>
+  <section id="timeline" aria-label="Timeline">
+    <h2>Timeline</h2>
+    <ol class="events">
+      {% for event in events %}
+      <li>
+        <time class="num">{{ event.time }}</time>
+        <span>{{ event.words }}</span>
+        <code>{{ event.kind }} {{ event.detail }}</code>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+</main>
+{% endblock %}

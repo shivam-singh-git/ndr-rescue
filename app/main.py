@@ -49,16 +49,16 @@ def _agent_settings(environment):
             settings[name.lower()] = value
     if environment.get("OPS_CONTACT"):
         settings["ops_contact"] = environment["OPS_CONTACT"]
-    settings["usd_inr"] = _exchange_rate(environment)
+    settings["usd_inr"] = _decimal(environment, "USD_INR", 90.0)
     return settings
 
 
-def _exchange_rate(environment):
-    """Return the rupees per US dollar, used for the cost number."""
+def _decimal(environment, name, default):
+    """Return a number that may have decimals, or the default when it is not set."""
     try:
-        return float(environment.get("USD_INR") or 90.0)
+        return float(environment.get(name) or default)
     except ValueError:
-        raise RuntimeError("the environment variable USD_INR must be a number")
+        raise RuntimeError("the environment variable %s must be a number" % name)
 
 
 def _classifier(environment):
@@ -80,6 +80,7 @@ def _web_settings(environment):
         "poll_max_new": _number(environment, "POLL_MAX_NEW", 20),
         "poll_max_pages": _number(environment, "POLL_MAX_PAGES", 3),
         "cookie_secure": environment.get("COOKIE_SECURE") == "1",
+        "message_fee_inr": _decimal(environment, "MESSAGE_FEE_INR", 0.0),
     }
 
 

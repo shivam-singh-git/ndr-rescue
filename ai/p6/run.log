@@ -62,3 +62,4 @@ backgrounded · a22c38f7 · ndr-p6-verifier4
   claude stop a22c38f7      stop this session
 2026-12-25 14:02:12 round 4: verifier ended (0 done, 1 timeout, 2 blocked): 0
 2026-12-25 14:02:12 round 4: VERDICT: PASS
+2026-12-25 14:02:13 committed: 2ad66ae Hardening from the reviews: yes and stop wording, dates, opt-out scope, full proposals, crash repairs

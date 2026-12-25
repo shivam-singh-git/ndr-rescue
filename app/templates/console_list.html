@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="5; url={{ refresh_url }}">{% endblock %}
+{% block title %}Conversations{% endblock %}
+{% block body_class %}frame{% endblock %}
+{% macro num(value) %}<span class="num">{{ value }}</span>{% endmacro %}
+{% block body %}
+<p id="metrics-line" class="metrics">
+  {{ num(numbers.contacted) }} {{ "customer" if numbers.contacted == 1 else "customers" }} contacted.
+  {{ num(numbers.rescued) }} {{ "delivery" if numbers.rescued == 1 else "deliveries" }} rescued
+  ({{ num("%.1f%%" % numbers.rescued_percent) }}).
+  {{ num(numbers.needs_human) }} waiting for the desk.
+  {% if numbers.median_minutes_to_resolve is not none %}
+  Half of the finished ones took under {{ num("%.1f" % numbers.median_minutes_to_resolve) }} min.
+  {% endif %}
+  {% if numbers.new_ndrs %}
+  Of {{ num(numbers.new_ndrs) }} new {{ "NDR" if numbers.new_ndrs == 1 else "NDRs" }},
+  {{ num(numbers.contacted_in_30_min) }} got the first message within {{ num(30) }} minutes
+  ({{ num("%.1f%%" % numbers.contacted_in_30_min_percent) }}).
+  {% endif %}
+  {% if numbers.cost_inr_per_rescued is not none %}
+  Cost per rescued delivery: INR {{ num("%.4f" % numbers.cost_inr_per_rescued) }}.
+  {% else %}
+  Nothing is rescued yet, so there is no cost per delivery.
+  {% endif %}
+  {% if not fee %}Message fees are not set, so this is the AI cost only.{% endif %}
+</p>
+{% if segments %}
+<div id="outcome-bar" class="outcomes">
+  <svg width="100%" height="8" role="img" aria-label="Conversations by outcome">
+    {% for part in segments %}
+    <rect class="fill-{{ part.outcome }}" x="{{ part.x }}" y="0" width="{{ part.width }}" height="8"></rect>
+    {% endfor %}
+  </svg>
+  <ul class="legend">
+    {% for part in segments %}
+    <li>
+      <svg width="10" height="10" aria-hidden="true"><rect class="fill-{{ part.outcome }}" width="10" height="10"></rect></svg>
+      {{ part.label }} {{ num(part.count) }}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% else %}
+<p id="outcome-bar" class="empty">There is no outcome bar because no conversation has an outcome yet.</p>
+{% endif %}
+{% if rows %}
+<ul id="conversation-list" class="list">
+  {% for row in rows %}
+  <li>
+    <a class="item" href="/console/c/{{ row.id }}" target="_top">
+      <strong>{% if row.rescued %}<span class="dot" role="img" aria-label="Rescued"></span>{% endif %}{{ row.customer_name }}</strong>
+      <span>{{ row.brand }}</span>
+      <span>{{ row.reason }}</span>
+      <span>{{ row.language_name }}</span>
+      <span class="num">{{ row.ago }}</span>
+      <span class="state state-{{ row.state }}">{{ row.state_name }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% elif filtered %}
+<p id="conversation-list" class="empty">No conversation matches these filters.</p>
+{% else %}
+<p id="conversation-list" class="empty">There are no conversations {{ "in the demo tenant " if demo_only }}yet, so the list is empty.</p>
+{% endif %}
+{% if found > rows|length %}
+<p class="empty">Only the newest {{ num(rows|length) }} of {{ num(found) }} are listed. Search or filter to find the others.</p>
+{% endif %}
+{% endblock %}

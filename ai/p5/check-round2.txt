@@ -1,0 +1,105 @@
+ok   files: the nine templates exist
+ok   file exists: app/pages.py
+ok   file exists: app/static/app.css
+ok   file exists: tests/test_pages.py
+ok   files: no JavaScript file is shipped
+ok   app/pages.py has at most 330 lines
+ok   app/static/app.css has at most 430 lines
+ok   app/templates/base.html has at most 120 lines
+ok   app/templates/base.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/chat.html has at most 120 lines
+ok   app/templates/chat.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/chat_messages.html has at most 120 lines
+ok   app/templates/chat_messages.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/console.html has at most 120 lines
+ok   app/templates/console.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/console_list.html has at most 120 lines
+ok   app/templates/console_list.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/conversation.html has at most 120 lines
+ok   app/templates/conversation.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/login.html has at most 120 lines
+ok   app/templates/login.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/not_found.html has at most 120 lines
+ok   app/templates/not_found.html: no script, no inline style, no event handler, no |safe
+ok   app/templates/thread.html has at most 120 lines
+ok   app/templates/thread.html: no script, no inline style, no event handler, no |safe
+ok   app/pages.py keeps every function to 40 lines
+ok   app/pages.py gives every class and function a docstring
+ok   app/pages.py never marks text as safe HTML
+ok   tests/test_pages.py has at least 15 test methods
+ok   app/static/app.css: the design values are custom properties
+ok   app/static/app.css: the page background #0b0911 and the four accents
+ok   app/static/app.css: motion only when the visitor accepts motion
+ok   app/static/app.css: visible keyboard focus
+ok   app/static/app.css: a layout for small and for large screens
+ok   app/static/app.css: the system font stack and the monospace stack
+ok   app/static/app.css: nothing loaded from elsewhere
+ok   app/static/app.css: no pure black background
+ok   app/static/app.css: no blue or cyan colour
+ok   app/static/app.css: the frames have a rule
+ok   GET / goes to the console
+ok   without a login /console goes to the login page
+ok   without a login /console/list goes to the login page
+ok   without a login /console goes to the login page
+ok   without a login a button does nothing
+ok   the login page has the form
+ok   a wrong password shows the form again with status 401
+ok   the right password goes to the console
+ok   the same login opens the API
+ok   console: the filter form with its six fields
+ok   console: the list frame and the test form
+ok   console: the frame keeps the filters
+ok   list: the customers and the reason in plain words
+ok   list: the sentence holds 3 contacted, 1 rescued, 33.3%
+ok   list: with a fee of 0 the sentence says that message fees are not set
+ok   list: reloads itself and has the outcome bar
+ok   list: each row opens its conversation in the whole window
+ok   list: the demo scope hides other tenants
+ok   list: scope=all shows them
+ok   list: the state filter
+ok   list: the frame reloads with its filter
+ok   list: q finds a name, ignoring case
+ok   list: q finds an AWB
+ok   list: an empty result says so in a sentence
+ok   conversation: AWB, chat link and thread frame
+ok   conversation: take over is offered, hand back and the desk form are not
+ok   thread: the messages, the timeline, the newest mark and the reload
+ok   thread: HTML in a customer message is shown as text
+ok   take over: goes back to the conversation
+ok   conversation: after a take over, hand back and the desk form are offered
+ok   desk message: stored as a human message
+ok   hand back: the agent has the conversation again
+ok   desk message to a customer who opted out: refused with a note
+ok   a POST from another site is refused
+ok   conversation: an unknown id is the 404 page
+ok   chat: the form, the input and the frame
+ok   chat messages: the opener, the newest mark and the reload
+ok   chat messages: HTML in a message is shown as text
+ok   chat messages: a desk message is labelled
+ok   chat: sending goes back to the chat
+ok   chat: the message is stored and the agent answered
+ok   chat: an empty message stores nothing
+ok   chat: an opted-out chat has no form
+ok   chat: an unknown id is the 404 page
+ok   chat: sending to an unknown id is 404
+ok   test NDR: makes a conversation and opens it
+ok   test NDR: the conversation has its opener
+ok   log out: goes to the login page
+ok   log out: the console is closed again
+ok   every page carries the four headers
+ok   every page forbids being framed by another site
+ok   no page holds a script, a style block, an inline style or an event handler
+ok   no page points outside this site
+ok   the checks saw at least 15 pages
+ok   test NDR: a refused demo key goes back to the console with a note
+ok   numbers: a tenant counts only its own conversations
+ok   numbers: messages_sent counts agent and desk messages
+ok   numbers: 2 new NDRs, 1 contacted within 30 minutes, 50.0%
+ok   numbers: the channel cost and the cost per rescued delivery
+ok   numbers: the sentence about the first 30 minutes
+ok   numbers: with a fee the sentence does not say that fees are not set
+ok   ai/p4/check.py still passes (apart from line caps)
+ok   ai/p6/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+
+CHECK: PASS

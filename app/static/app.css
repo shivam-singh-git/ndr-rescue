@@ -1,0 +1,218 @@
+/* Design values. Change the look here. */
+:root {
+  --page: #0b0911;
+  --page-end: #15101d;
+  --panel: #17131f;
+  --panel-raised: #1f1a29;
+  --line: #2c2638;
+  --line-strong: #5b5170;
+  --text: #ece9f1;
+  --muted: #a49db3;
+  --coral: #ff6b5e;
+  --amber: #f5a524;
+  --lime: #a3e635;
+  --lime-mid: #84bd27;
+  --lime-deep: #62901a;
+  --violet: #a78bfa;
+  --grey-fill: #6b6478;
+  --grey-fill-dim: #4a4456;
+  --grey-fill-faint: #38333f;
+  --radius: 10px;
+  --gap: 12px;
+  --speed: 180ms;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html { color-scheme: dark; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(180deg, var(--page), var(--page-end)) fixed var(--page);
+  color: var(--text);
+  font: 450 15px/1.5 var(--font);
+}
+
+body.frame { min-height: 0; background: var(--page); }
+
+h1 { margin: 0; font-size: 22px; font-weight: 800; }
+h2 { margin: 0 0 var(--gap); font-size: 16px; font-weight: 700; }
+a { color: var(--text); }
+p { margin: 0; }
+
+.num, code { font-family: var(--mono); }
+
+/* Controls */
+input, select, button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  color: var(--text);
+  font: 500 16px var(--font);
+}
+
+button { cursor: pointer; font-weight: 700; }
+button.primary { border-color: var(--text); background: var(--text); color: var(--page); }
+button.take { border-color: var(--violet); }
+
+label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gap); }
+.grow { flex: 1; min-width: 0; }
+
+.panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.note { padding: 8px 12px; border-left: 3px solid var(--coral); background: var(--panel); }
+.empty { padding: 16px; color: var(--muted); text-align: center; }
+
+iframe { display: block; width: 100%; border: 0; }
+
+/* Login and not found */
+.login-page { display: grid; place-items: center; padding: 16px; }
+.login { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 360px; }
+.login form { display: flex; flex-direction: column; gap: var(--gap); }
+
+/* Console */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--gap);
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.console { display: flex; flex-direction: column; gap: var(--gap); padding: 16px 24px; }
+.console > section { display: flex; flex-direction: column; gap: var(--gap); }
+
+#list-frame, #thread-frame { height: 70vh; min-height: 420px; }
+
+.metrics { max-width: 110ch; margin: 4px 0 var(--gap); font-size: 17px; }
+.metrics .num { font-weight: 700; }
+
+.outcomes { margin-bottom: var(--gap); }
+.outcomes > svg { display: block; border-radius: 4px; }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.fill-reattempt { fill: var(--lime); }
+.fill-address_update { fill: var(--lime-mid); }
+.fill-prepaid { fill: var(--lime-deep); }
+.fill-rto { fill: var(--grey-fill); }
+.fill-handed_to_ops { fill: var(--coral); }
+.fill-no_reply { fill: var(--amber); }
+.fill-closed_abuse { fill: var(--grey-fill-dim); }
+.fill-opt_out { fill: var(--grey-fill-faint); }
+
+.list { margin: 0; padding: 2px 0; list-style: none; }
+
+.item {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr 1fr 1fr 1fr;
+  gap: var(--gap);
+  margin-bottom: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.item strong { color: var(--text); font-weight: 700; }
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+.state { color: var(--muted); }
+.state-needs_human { color: var(--coral); font-weight: 700; }
+.state-human { color: var(--violet); font-weight: 700; }
+
+.facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+
+/* Messages */
+.thread { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 4px; }
+.messages { padding: 12px; }
+
+.thread section:first-child, .messages { display: flex; flex-direction: column; gap: 8px; }
+
+.bubble {
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.from-customer { align-self: flex-end; background: var(--panel-raised); }
+.from-human { border-color: var(--violet); }
+.who { display: block; color: var(--muted); font-size: 13px; font-weight: 700; }
+.from-human .who { color: var(--violet); }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble time { display: block; color: var(--muted); font-size: 12px; text-align: right; }
+
+.events { margin: 0; padding: 0; list-style: none; }
+.events li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.events time { margin-right: 8px; color: var(--muted); }
+.events code { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* Customer chat: built for a phone first */
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.chat-header { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.chat-header p { color: var(--muted); }
+.chat iframe { flex: 1; min-height: 0; }
+.chat form { flex-wrap: nowrap; padding: var(--gap); border-top: 1px solid var(--line); }
+
+@media (min-width: 521px) {
+  .chat { border-right: 1px solid var(--line); border-left: 1px solid var(--line); }
+}
+
+@media (max-width: 800px) {
+  .item { grid-template-columns: 1fr 1fr; }
+  .thread { grid-template-columns: 1fr; }
+  .topbar, .console { padding-right: 12px; padding-left: 12px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .item, button { transition: border-color var(--speed), transform var(--speed); }
+  .item:hover, button:hover { transform: translateY(-1px); }
+}
+
+.item:hover, button:hover { border-color: var(--line-strong); }
