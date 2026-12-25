@@ -7,7 +7,7 @@ from unittest import mock
 
 from app.agent import Agent, ConversationNotFound, NdrNotFound
 from app.db import Database
-from app.tms_client import RateLimiter, TmsClient
+from app.tms_client import RateLimiter, TmsClient, TmsError
 from tests.fake_tms import FakeTms
 
 ADDRESS = "It is Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode "
@@ -634,6 +634,16 @@ class AgentTest(unittest.TestCase):
         self.say("Yes, correct")
         self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
 
+    def test_a_crash_while_dropping_the_return_leaves_no_open_question(self):
+        """The state and the pending action change together, so a later yes still works."""
+        self.say("cancel it")
+        with mock.patch.object(Agent, "_understood", side_effect=RuntimeError("crash")):
+            with self.assertRaises(RuntimeError):
+                self.say("do not cancel")
+        self.assertEqual((self.view()["state"], self.view()["pending"]), ("open", None))
+        self.say("yes")
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
+
     def test_do_not_cancel_wins_over_the_llm(self):
         """An answer of rto cannot keep the return."""
         self.say("cancel it")
@@ -643,6 +653,59 @@ class AgentTest(unittest.TestCase):
         self.say("cancel mat karo")
         self.agent.classify.assert_called_once()
         self.assertIsNone(self.view()["pending"])
+
+    def test_do_not_cancel_after_another_answer_drops_the_return(self):
+        """The state is open again, and the customer is still asked what they want."""
+        self.say("cancel it", "give me a discount")
+        reply = self.say("do not cancel")
+        self.assertEqual(self.view()["pending"], None)
+        self.assertEqual(reply, [self.view()["messages"][-1]["text"]])
+        self.assertEqual(self.view()["events"][-1]["detail"], "ask_again")
+        self.say("Yes, correct")
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
+
+    def test_do_not_cancel_withdraws_a_failed_return(self):
+        """The desk is in charge, so the agent is silent and the retry writes nothing."""
+        self.say("cancel it")
+        with mock.patch.object(Agent, "_call_tms", side_effect=TmsError("down", retryable=True)):
+            self.say("yes")
+        self.assertEqual(self.view()["state"], "needs_human")
+        self.assertEqual(self.say("do not cancel"), [])
+        self.assertIn("RETURN_WITHDRAWN", [event["kind"] for event in self.view()["events"]])
+        self.assertEqual(self.agent.retry_write(self.conversation_id), {"state": "needs_human"})
+        self.assertEqual(self.say("Yes, correct"), [])
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
+
+    def test_the_failed_write_of_a_return_is_marked_withdrawn(self):
+        """Its row does not go on to say that it still waits."""
+        self.say("cancel it")
+        with mock.patch.object(Agent, "_call_tms", side_effect=TmsError("down", retryable=True)):
+            self.say("yes")
+        self.say("do not cancel")
+        row = self.agent.database.one("SELECT status FROM tms_writes WHERE conversation_id = ?", (self.conversation_id,))
+        self.assertEqual(row["status"], "withdrawn")
+
+    def test_do_not_cancel_during_a_take_over_drops_the_return(self):
+        """Also a return whose write was interrupted."""
+        self.say("cancel it")
+        self.crash_after_write_call("yes")
+        self.agent.take_over(self.conversation_id)
+        self.assertEqual(self.say("cancel mat karo"), [])
+        self.assertIsNone(self.view()["pending"])
+        self.agent.hand_back(self.conversation_id)
+        self.say("Yes, correct")
+        self.wait(300)
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
+
+    def test_a_yes_of_the_llm_to_a_question_emoji_writes_nothing(self):
+        """An ok with a question and exclamation mark confirms nothing."""
+        self.say("cancel it")
+        self.agent.classify = mock.Mock(return_value={
+            "intent": "yes", "day_offset": None, "weekday": None, "day_of_month": None, "slot": None,
+            "input_tokens": 1, "output_tokens": 1})
+        self.say("ok ⁉️")
+        self.agent.classify.assert_called_once()
+        self.assertEqual(self.booked("RTO_CONFIRMED"), 0)
 
     def test_a_desk_message_closes_the_question(self):
         """The first yes gets the question again, and the second one confirms."""

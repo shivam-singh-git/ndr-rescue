@@ -1,6 +1,7 @@
 """Tests of the web API with Flask's test client, the fake TMS and a fake clock."""
 
 import datetime
+import threading
 import unittest
 from unittest import mock
 
@@ -278,6 +279,13 @@ class ClockWiringTest(WebTestCase):
     def test_the_clock_is_off_by_default(self):
         """No setting, no clock."""
         self.assertIsNone(create_app(self.agent, SETTINGS).extensions["ndr_clock"])
+
+    def test_the_clock_thread_is_running(self):
+        """A clock that is built but not started would do nothing."""
+        before = set(threading.enumerate())
+        self.clock()
+        started = set(threading.enumerate()) - before
+        self.assertTrue(any(thread.name == "ndr-clock" and thread.is_alive() for thread in started))
 
     def test_one_turn_sends_the_reminder_and_polls(self):
         """AWB2 is new to the agent."""

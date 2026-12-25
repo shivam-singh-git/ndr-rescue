@@ -20,7 +20,8 @@ YES_WORDS = (
     "हाँ", "हां", "जी", "सही", "है", "ठीक", "ओके", "बिल्कुल", "ஆம்", "ஆமாம்", "ஆமா", "சரி", "ஓகே",
     "thanks", "thank", "thx", "dhanyavaad", "shukriya", "धन्यवाद", "शुक्रिया", "நன்றி",
 )
-NO_WORDS = ("no", "nope", "not", "wrong", "incorrect", "nahi", "nahin", "galat", "नहीं", "नही", "गलत", "இல்லை", "தவறு", "சரியில்லை")
+NO_WORDS = ("no", "nope", "not", "wrong", "incorrect", "nahi", "nahin", "galat",
+            "नहीं", "नही", "गलत", "இல்லை", "தவறு", "சரியில்லை")
 # These may stand next to a yes-word or a no-word, but they are neither on their own.
 FILLER_WORDS = ("please", "pls", "plz", "kar", "do", "dijiye", "कर", "दो", "दीजिए", "go", "ahead", "bhai", "bhaiya",
                 "sir", "madam", "mam")
@@ -67,8 +68,8 @@ MAYBE_MESSAGING_WORDS = (
     "message", "messages", "messaging", "msg", "msgs", "sms", "whatsapp", "text", "texts", "texting", "मैसेज",
     "मेसेज", "संदेश", "एसएमएस", "மெசேஜ்", "செய்தி", "எஸ்எம்எஸ்",
 )
-PROMISE_PHRASES = ("discount", "refund", "cashback", "cash back", "money back", "free delivery", "chhoot",
-                   "छूट", "रिफंड", "डिस्काउंट", "कैशबैक", "தள்ளுபடி", "பணம் திரும்ப")
+PROMISE_PHRASES = ("discount", "refund", "cashback", "cash back", "money back", "free delivery", "chhoot", "छूट",
+                   "रिफंड", "डिस्काउंट", "कैशबैक", "தள்ளுபடி", "பணம் திரும்ப")
 ADDRESS_WORDS = ("flat", "house", "plot", "lane", "sector", "colony", "nagar", "road", "street", "apartment",
                  "apartments", "block", "cross", "near", "landmark", "pincode", "पता", "पिनकोड", "முகவரி", "பின்கோடு")
 RTO_PHRASES = (
@@ -126,12 +127,24 @@ DIGIT_DATE = re.compile(
 HALF_DAY_TIME = re.compile(r"(?<![0-9:.])(1[0-2]|0?[1-9])(?:[:.][0-5][0-9])?\s*([ap])\.?m(?![a-z])")
 FULL_DAY_TIME = re.compile(r"(?<![0-9:.])([01]?[0-9]|2[0-3]):[0-5][0-9](?![0-9])")
 ANSWER_LIMIT = 120
-# A cancel word right after a negation: the customer wants to keep the order.
-KEEP_ORDER_PHRASES = (
-    "do not cancel", "don't cancel", "dont cancel", "never cancel", "not cancel", "cancel mat", "mat cancel",
-    "cancel nahi", "cancel na", "रद्द मत", "रद्द न", "रद्द नहीं", "कैंसिल मत", "कैंसल मत",
-    "ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாத", "ரத்து வேண்டாம்",
+CANCEL_WORDS = ("cancel", "रद्द", "कैंसिल", "कैंसल")
+# Every Hindi word that starts with नह counts as well, so "नहीं" and its spellings are not listed.
+CANCEL_NO_WORDS = (
+    "no", "not", "never", "dont", "don't", "didnt", "didn't", "wont", "won't", "cant", "can't", "cannot",
+    "nahi", "nahin", "nahee", "naheen", "nhi", "nai", "na", "naa", "mat", "matt", "nako", "मत", "नको", "न", "ना", "नाही",
 )
+# These say "I do not want the order", so their "no" does not count.
+REFUSAL_PHRASES = (
+    "never ordered", "not ordered", "did not order", "didn't order", "didnt order", "order hi nahi kiya",
+    "order nahi kiya", "order nhi kiya", "nahi chahiye", "nahi chahie", "nahi chaiye", "nhi chahiye", "nahin chahiye",
+    "nahi lena", "nahi leni", "nahi lene", "nhi lena", "don't want it", "dont want it", "do not want it",
+    "don't want this", "dont want this", "do not want this", "not interested", "नहीं चाहिए", "नहीं चाहिये",
+    "नही चाहिए", "नहीं लेना", "नहीं लेनी", "नहीं लेने", "ऑर्डर नहीं किया", "आर्डर नहीं किया",
+)
+# These keep the order as they stand. A refusal phrase would hide the "no" of the English ones.
+KEEP_PHRASES = ("ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாத", "ரத்து வேண்டாம்", "ரத்து பண்ண வேண்டாம்", "ரத்து பண்ணாத") + tuple(
+    no + " want " + rest for no in ("don't", "dont", "do not")
+    for rest in ("it cancelled", "this cancelled", "it canceled", "this canceled", "it to be cancelled"))
 
 WORD_SEPARATORS = re.compile(r"[\s.,!?？…“”;:()\[\]\"\-/।॥]+")
 TAMIL_LETTERS = re.compile(r"[\u0B80-\u0BFF]")
@@ -182,6 +195,8 @@ def _first_value(text, pairs):
 
 def _without_symbols(text):
     """Drop emoji and pictographs, so that "please stop 🙏" reads like "please stop"."""
+    # A phone may type the apostrophe of "don't" as a symbol, so it is made plain first.
+    text = re.sub(r"(?<=[A-Za-z])[`´‘’′ʼ](?=[A-Za-z])", "'", text)
     kept = []
     for character in text:
         if character in INVISIBLE:
@@ -196,10 +211,16 @@ def _symbol_yes(text):
     return "yes" if symbols and all(character in YES_SYMBOLS for character in symbols) else None
 
 
-def _bars_a_yes(text):
-    """Tell whether a text has an emoji or symbol that may not stand in a yes, such as ❓, 🚫 or 🤔."""
-    allowed = YES_SYMBOLS + "🙏🙂😊👏" + INVISIBLE + SKIN_TONES
-    return any(unicodedata.category(character) in ("So", "Sk") and character not in allowed for character in text)
+def _may_stand_in_a_yes(character):
+    """Tell whether one character is on the closed list of what a yes may hold."""
+    # The eight emoji with their parts (U+200D joiner, U+FE0F selector), and plain punctuation.
+    if character.isascii() or character in YES_SYMBOLS + "🙏🙂😊👏\u200d\ufe0f।॥’‘“”…" + SKIN_TONES:
+        return True
+    category = unicodedata.category(character)
+    if category in ("Mn", "Mc"):
+        # Marks for symbols and the other variation selectors are not marks of a script.
+        return not ("\u20d0" <= character <= "\u20ff" or "\ufe00" <= character <= "\ufe0f")
+    return category.startswith("L") or category == "Nd" or character.isspace()
 
 
 def detect_language(text):
@@ -257,7 +278,8 @@ def _holds_laugh(words):
 def may_confirm(text):
     """Tell whether a message can be a yes at all. A question, a laugh and most emoji never are."""
     words = _words(_without_symbols(text))
-    return not (any(mark in text for mark in "?？" + NO_SYMBOLS) or _bars_a_yes(text) or _holds_laugh(words))
+    barred = any(mark in text for mark in "?？" + NO_SYMBOLS) or not all(map(_may_stand_in_a_yes, text))
+    return not (barred or _holds_laugh(words))
 
 
 def _yes_or_no(text, thumbs_down):
@@ -337,8 +359,18 @@ def _names_a_time(text):
 
 
 def keeps_order(text):
-    """Tell whether a message says not to cancel."""
-    return _contains_any(_without_symbols(unicodedata.normalize("NFC", text)), KEEP_ORDER_PHRASES)
+    """Tell whether a message may say "do not cancel": it names cancelling, and a "no" is left over."""
+    text = _without_symbols(unicodedata.normalize("NFC", text)).replace("\u200c", "").lower()
+    text = "".join(c if c == "'" or unicodedata.category(c)[0] in "LMN" else " " for c in text)
+    words = [word.strip("'") for word in text.split() if word.strip("'")]
+    joined = " %s " % " ".join(words)
+    if any(phrase in joined for phrase in KEEP_PHRASES):
+        return True
+    for phrase in REFUSAL_PHRASES:
+        while " %s " % phrase in joined:
+            joined = joined.replace(" %s " % phrase, " | ")
+    no_left = any(word in CANCEL_NO_WORDS or word.startswith("नह") for word in joined.split())
+    return no_left and any(word.startswith(CANCEL_WORDS) for word in words)
 
 
 def _intent(text, thumbs_down):
@@ -357,7 +389,7 @@ def _intent(text, thumbs_down):
     if _is_address(text):
         return "address"
     # "Do not cancel" is never a return.
-    if _contains_any(text, KEEP_ORDER_PHRASES):
+    if keeps_order(text):
         return "reattempt" if _names_a_time(text) else "unclear"
     if _contains_any(text, RTO_PHRASES):
         return "rto"
@@ -372,7 +404,7 @@ def _intent(text, thumbs_down):
 
 def _has_conflict(text):
     """Tell whether the rules contradict each other, so that a second opinion is worth asking."""
-    if _contains_any(text, KEEP_ORDER_PHRASES) or (_is_stop_maybe(text) and not _is_opt_out(text)):
+    if keeps_order(text) or (_is_stop_maybe(text) and not _is_opt_out(text)):
         return True
     matched = [_contains_any(text, RTO_PHRASES), _contains_any(text, PREPAID_PHRASES), _names_a_time(text)]
     return matched.count(True) > 1
@@ -389,25 +421,18 @@ def _address_clause(text):
     return clause
 
 
-def _clause_parts(clause, pincode):
-    """Split the clause at commas and take the pincode and its label out."""
-    parts = []
-    for part in clause.split(","):
-        if pincode and pincode in part:
-            part = re.sub(PINCODE_LABEL + pincode, "", part, flags=re.IGNORECASE)
-        part = part.strip(" .:-।!?")
-        if part:
-            parts.append(part)
-    return parts
-
-
 def _parse_address(text):
     """Return line1, landmark and pincode. It is code only, so an address never goes to an LLM."""
     pincodes = PINCODE_PATTERN.findall(text)
     pincode = pincodes[-1] if pincodes else None
     landmark = None
     other_parts = []
-    for part in _clause_parts(_address_clause(text), pincode):
+    for part in _address_clause(text).split(","):
+        if pincode and pincode in part:
+            part = re.sub(PINCODE_LABEL + pincode, "", part, flags=re.IGNORECASE)
+        part = part.strip(" .:-।!?")
+        if not part:
+            continue
         marker = LANDMARK_START if LANDMARK_START.search(part) else LANDMARK_END
         if landmark is None and marker.search(part):
             landmark = marker.sub("", part).strip() or None
@@ -439,7 +464,7 @@ def answer_part(part, text):
 def understand(text):
     """Return the intent, language and details of one message. It depends on the text only."""
     text = unicodedata.normalize("NFC", text)
-    symbol_yes, barred = _symbol_yes(text), _bars_a_yes(text)
+    symbol_yes, barred = _symbol_yes(text), not all(map(_may_stand_in_a_yes, text))
     thumbs_down = any(symbol in text for symbol in NO_SYMBOLS)
     text = _without_symbols(text)
     result = {"intent": symbol_yes or _intent(text, thumbs_down), "language": detect_language(text), "day_offset": None,

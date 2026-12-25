@@ -108,7 +108,7 @@ commit_piece() {
 shasum -a 256 "$DIR"/SPEC.md "$DIR"/*.py > "$SPEC_HASHES"
 say "piece $PIECE starts at round $FIRST_ROUND"
 
-for ROUND in 1 2 3 4 5; do
+for ROUND in 1 2 3 4 5 6 7 8; do
   [ "$ROUND" -lt "$FIRST_ROUND" ] && continue
 
   # ---- the worker

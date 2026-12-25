@@ -259,11 +259,11 @@ class Agent:
         # The LLM may see a STOP that the rules missed, so it counts in silent states too.
         if answered["intent"] == "opt_out":
             return self._opt_out(row, answered, state not in SILENT_STATES)
+        # "Do not cancel" takes a waiting return back, in every state and whatever the LLM said.
+        if keeps_order(text) and (_pending(row) or {}).get("kind") == "rto":
+            return self._withdraw_return(row, answered)
         if state in SILENT_STATES:
             return []
-        # "Do not cancel" is a no to a waiting return, whatever the LLM said.
-        if state == "awaiting_confirmation" and _pending(row)["kind"] == "rto" and keeps_order(text):
-            return self._act(row, dict(answered, intent="no"))
         # It only sounds like a STOP: ask, and leave the state, the pending action and the counters as they are.
         if answered["intent"] == "stop_maybe":
             self._understood(row, answered)
@@ -276,6 +276,18 @@ class Agent:
             self._event(row, "HANDED_TO_OPS", "after_resolved")
             return self._say(row, "handoff")
         return self._act(row, answered)
+
+    def _withdraw_return(self, row, found):
+        """Drop a waiting or failed return. Where the desk is in charge, only the timeline says so."""
+        self._withdraw_write(row)
+        if row["state"] in SILENT_STATES:
+            self._update(row, pending=None)
+            self._event(row, "RETURN_WITHDRAWN")
+            return []
+        # One write, so that no crash can leave a state that awaits a yes with nothing pending.
+        self._update(row, state="open", pending=None, unclear_count=0)
+        self._understood(row, dict(found, intent="no"))
+        return self._say(row, "ask_again")
 
     def _pass_on_stop(self, row, found):
         """Tell the TMS of a STOP in a conversation that was silent already, once, without a reply."""

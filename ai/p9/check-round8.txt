@@ -1,0 +1,102 @@
+ok   app/agent.py has at most 800 lines
+ok   app/understand.py has at most 480 lines
+ok   understand.py no longer has CANCEL_THEN_NO
+ok   understand.py no longer has NOT_ABOUT_PARCEL
+ok   understand.py no longer has WANT_OR_TAKE
+ok   keeps_order is one function of at most 15 lines
+ok   keeps_order uses no look-ahead and no look-behind
+ok   understand: 'Cancel. Nahi chahiye' is a return without a conflict
+ok   understand: 'cancel, nahi chahiye mujhe' is a return without a conflict
+ok   understand: 'please cancel, nahi lena' is a return without a conflict
+ok   understand: 'रद्द, नहीं चाहिए' is a return without a conflict
+ok   understand: 'cancel nahi chahiye' is a return without a conflict
+ok   understand: 'cancel nahi lena' is a return without a conflict
+ok   understand: 'Maine order hi nahi kiya. Cancel karo' is a return without a conflict
+ok   understand: 'मैंने यह ऑर्डर नहीं किया। रद्द कीजिए।' is a return without a conflict
+ok   understand: 'I never ordered this. Cancel it.' is a return without a conflict
+ok   understand: 'cancel nahi karna' keeps the order
+ok   understand: 'cancel na karo' keeps the order
+ok   understand: 'रद्द न करें' keeps the order
+ok   understand: 'रद्द नहीं करना' keeps the order
+ok   understand: 'order cancel nahi' keeps the order
+ok   understand: 'do not cancel' keeps the order
+ok   understand: 'please never cancel' keeps the order
+ok   understand: 'cancel mat karo' keeps the order
+ok   understand: 'कैंसिल मत करो' keeps the order
+ok   understand: 'ரத்து செய்ய வேண்டாம்' keeps the order
+ok   understand: 'ரத்து செய்யாதீர்கள்' keeps the order
+ok   understand: 'ரத்து வேண்டாம்' keeps the order
+ok   understand: 'Please do not cancel, I want it' keeps the order
+ok   understand: 'cancel na kijiye' keeps the order
+ok   understand: 'please cancel na kijiye' keeps the order
+ok   understand: 'maine cancel nahi kiya' keeps the order
+ok   understand: 'cancel nahi hona chahiye' keeps the order
+ok   understand: 'order cancel na ho' keeps the order
+ok   understand: 'cancel nahi krna' keeps the order
+ok   understand: 'cancel nahi bhai' keeps the order
+ok   understand: 'रद्द न कीजिए' keeps the order
+ok   understand: 'मैंने रद्द नहीं किया' keeps the order
+ok   understand: 'रद्द न हो' keeps the order
+ok   understand: 'रद्द ना कीजिए' keeps the order
+ok   understand: 'cancel nahin karna' keeps the order
+ok   understand: 'cancel naa karo' keeps the order
+ok   understand: 'cancel nhi karna' keeps the order
+ok   understand: 'Cancel? Nahi karna' keeps the order
+ok   understand: 'Cancel? Nahi' keeps the order
+ok   understand: 'cancel, mat karo' keeps the order
+ok   understand: 'Cancel. Mat karo' keeps the order
+ok   understand: 'order cancel, nahi karna' keeps the order
+ok   understand: 'रद्द, मत करो' keeps the order
+ok   understand: 'रद्द, नहीं करना' keeps the order
+ok   understand: 'रद्द नहीँ करना' keeps the order
+ok   understand: 'रद्द नहि करना' keeps the order
+ok   understand: 'रद्द नहिं करो' keeps the order
+ok   understand: 'रद्द नाही करो' keeps the order
+ok   understand: 'I do not want to cancel' keeps the order
+ok   understand: "I don't want to cancel" keeps the order
+ok   understand: 'Cancel? Nahi bhejo' keeps the order
+ok   understand: 'cancel? nahi bhejna hai' keeps the order
+ok   understand: 'रद्द? नहीं भेजो' keeps the order
+ok   understand: 'कैंसिल नहीं करना' keeps the order
+ok   understand: 'cancel नहीं करना' keeps the order
+ok   understand: 'रद्द nahi karna' keeps the order
+ok   understand: 'no need to cancel' keeps the order
+ok   understand: "I didn't cancel" keeps the order
+ok   understand: 'nahi cancel karna' keeps the order
+ok   understand: 'I will not. Cancel it' keeps the order
+ok   understand: 'cancel karna zaroori nahi' keeps the order
+ok   understand: 'why cancel? I never said that' keeps the order
+ok   understand: yes for 'Yes, correct…'
+ok   understand: yes for 'ठीक है।'
+ok   understand: yes for 'ok…'
+ok   understand: yes for 'haan 👍🏽'
+ok   understand: yes for '“yes”'
+ok   understand: yes for 'ok.'
+ok   understand: yes for 'ஆம், சரி'
+ok   understand: yes for 'Haan sahi hai'
+ok   understand: yes for 'हाँ, सही है'
+ok   understand: yes for 'ok 👍'
+ok   understand: 'ok ⁉️' is not a yes and may not confirm
+ok   understand: 'ok ‼️' is not a yes and may not confirm
+ok   understand: 'ok ↔️' is not a yes and may not confirm
+ok   understand: 'ok #️⃣' is not a yes and may not confirm
+ok   understand: 'ok ◽' is not a yes and may not confirm
+ok   understand: 'ok ❓' is not a yes and may not confirm
+ok   understand: 'ok 🚫' is not a yes and may not confirm
+ok   a second plain 'cancel' keeps the return waiting
+ok   and a yes then confirms the return
+ok   setup: a failed write leaves the conversation with the desk
+ok   with the desk in charge the agent stays silent and records RETURN_WITHDRAWN
+ok   the retry button cannot write a return the customer took back
+ok   and a yes after it writes nothing
+ok   after a take over no return is waiting and the agent stays silent
+ok   and a yes after the hand back writes nothing
+ok   after a price question 'do not cancel' still drops the return
+ok   and a yes after it writes nothing (open state)
+ok   create_app with the clock on leaves a living thread named ndr-clock
+ok   tests/test_web.py looks for the living clock thread
+ok   ai/p8/check.py still passes (apart from line caps)
+ok   unit tests: the run passes
+ok   unit tests: at least 315 tests in total
+
+CHECK: PASS

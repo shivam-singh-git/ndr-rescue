@@ -3,7 +3,7 @@
 import unittest
 
 from app import replies
-from app.understand import answer_part, detect_language, may_confirm, time_parts, understand
+from app.understand import answer_part, detect_language, keeps_order, may_confirm, time_parts, understand
 
 
 class UnderstandTest(unittest.TestCase):
@@ -237,6 +237,87 @@ class UnderstandTest(unittest.TestCase):
             self.assertNotEqual(understand(text)["intent"], "yes", text)
             self.assertFalse(may_confirm(text), text)
         self.assertEqual(understand("please stop 🤔")["intent"], "opt_out")
+
+    def check_keeps_order(self, *texts):
+        """Each is never a return, and asks for a second opinion."""
+        for text in texts:
+            result = understand(text)
+            self.assertNotEqual(result["intent"], "rto", text)
+            self.assertTrue(result["conflict"], text)
+
+    def test_a_no_after_the_cancel_word_keeps_the_order(self):
+        """Whatever follows it, and across a mark."""
+        self.check_keeps_order(
+            "cancel nahi karna", "cancel na karo", "cancel na kijiye", "maine cancel nahi kiya",
+            "cancel nahi hona chahiye", "order cancel nahi, deliver it", "Cancel? Nahi karna", "cancel, mat karo",
+            "Cancel? Nahi bhejo", "cancel? nahi bhejna hai", "Cancel? Nahi bhejo kal", "Cancel? No, deliver it",
+            "cancel order mat karo", "cancel, mat bhejo", "cancel karo na")
+
+    def test_a_no_before_the_cancel_word_keeps_the_order(self):
+        """Also in another sentence: the order of the words plays no part."""
+        self.check_keeps_order("please never cancel", "mat karo cancel", "nahi karna cancel", "nahi cancel karo",
+                               "I will not. Cancel it", "I will not\nCancel it")
+
+    def test_english_refusals_to_cancel_keep_the_order(self):
+        """With and without the apostrophe."""
+        self.check_keeps_order("I do not want to cancel", "I don’t want to cancel", "no need to cancel",
+                               "I didn't cancel", "you cant cancel", "it cannot be cancelled")
+
+    def test_hindi_and_mixed_scripts_keep_the_order(self):
+        """Every cancel word takes every "no", also one that is typed together with the verb."""
+        self.check_keeps_order(
+            "रद्द न करें", "रद्द मत करो", "कैंसिल नहीं करना", "कैंसल ना करो", "cancel नहीं करना", "रद्द nahi karna",
+            "रद्द नहीँ करना", "रद्द नहींकरना", "रद्द? नहीं भेजो", "रद्द नको", "रद्द न\u200c")
+
+    def test_tamil_refusals_to_cancel_keep_the_order(self):
+        """The five phrases of the SPEC."""
+        self.check_keeps_order("ரத்து செய்ய வேண்டாம்", "ரத்து செய்யாதீர்கள்", "ரத்து வேண்டாம்", "ரத்து பண்ணாதீங்க",
+                               "ரத்து பண்ண வேண்டாம்")
+
+    def test_a_mark_that_touches_a_word_does_not_hide_it(self):
+        """Bold, dashes, double marks and invisible characters end a word."""
+        self.check_keeps_order(
+            "please do *not* cancel", "cancel *mat* karo", "_not_ cancel", "Cancel? No—deliver it",
+            "cancel nahi–deliver karo", "cancel nahi‼️", "Cancel NAHI‼️", "cancel nahi⁉️", "cancel nahi~",
+            "cancel nahi&deliver karo", "'not' cancel", "cancel nahi\u200b", "cancel nahi\u200e", "do not *cancel*")
+
+    def test_other_apostrophes_are_read_as_one(self):
+        """However the apostrophe of "don't" is typed."""
+        self.check_keeps_order("don`t cancel", "don‘t cancel", "don′t cancel", "don´t cancel")
+
+    def test_not_wanting_it_cancelled_keeps_the_order(self):
+        """It holds "don't want it", but is not about the order."""
+        self.check_keeps_order("I don't want it cancelled", "I do not want it cancelled",
+                               "I don't want this cancelled", "I don't want it to be cancelled")
+
+    def test_a_refusal_of_the_order_is_still_a_return(self):
+        """Its "no" does not count."""
+        for text in ("Cancel. Nahi chahiye", "cancel, nahi chahiye mujhe", "please cancel, nahi lena",
+                     "रद्द, नहीं चाहिए", "cancel nahi chahiye", "cancel nahi lena", "cancel नहीं चाहिए",
+                     "I never ordered this. Cancel it.", "Maine order hi nahi kiya. Cancel karo",
+                     "not interested, cancel", "nahi chahiye nahi chahiye, cancel"):
+            self.check_details(text, intent="rto", conflict=False)
+
+    def test_a_refusal_phrase_counts_only_as_whole_words(self):
+        """And a second "no" beside it still keeps the order."""
+        self.check_keeps_order("cancel nahi lenaa", "I don't want items cancelled", "cancel mat karo, nahi chahiye")
+
+    def test_a_no_without_a_cancel_word_is_not_about_cancelling(self):
+        """Nothing is there to keep."""
+        for text in ("nahi chahiye, wapas le jao", "do not want it", "kal nahi, parso"):
+            self.assertFalse(keeps_order(text), text)
+
+    def test_other_symbols_are_never_a_yes(self):
+        """Not for the rules and not for the LLM."""
+        for text in ("ok ⁉️", "ok ‼️", "ok ↔️", "ok #️⃣", "ok ◽"):
+            self.assertNotEqual(understand(text)["intent"], "yes", text)
+            self.assertFalse(may_confirm(text), text)
+
+    def test_letters_and_plain_punctuation_stay_a_yes(self):
+        """Also with marks of Hindi and Tamil."""
+        for text in ("Yes, correct…", "ठीक है।", "ok…", "haan 👍🏽", "“yes”", "ok.", "ஆம், சரி"):
+            self.assertEqual(understand(text)["intent"], "yes", text)
+            self.assertTrue(may_confirm(text), text)
 
     def test_hindi_needs_whole_words(self):
         """A day or slot inside another word is not one."""
