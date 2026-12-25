@@ -1,0 +1,183 @@
+ok   file exists: app/__init__.py
+ok   file exists: tests/__init__.py
+ok   file exists: tests/test_tms_client.py
+ok   app/tms_client.py has at most 300 lines
+ok   app/tms_client.py imports only the standard library
+ok   app/tms_client.py has no async code
+ok   app/tms_client.py keeps every function to 40 lines
+ok   app/tms_client.py gives every class and function a docstring
+ok   app/tms_client.py never calls time.sleep() or time.time() directly
+ok   tests/fake_tms.py has at most 340 lines
+ok   tests/fake_tms.py imports only the standard library
+ok   tests/fake_tms.py has no async code
+ok   tests/fake_tms.py keeps every function to 40 lines
+ok   tms_client has DEFAULT_BASE_URL
+ok   tms_client has TmsError
+ok   tms_client has RateLimiter
+ok   tms_client has limiter_for
+ok   tms_client has shipment_matches
+ok   tms_client has TmsClient
+ok   TmsClient has request
+ok   TmsClient has get_ndr
+ok   TmsClient has iter_ndr
+ok   TmsClient has get_shipment
+ok   TmsClient has check_pincode
+ok   TmsClient has schedule_reattempt
+ok   TmsClient has update_address
+ok   TmsClient has set_prepaid
+ok   TmsClient has confirm_rto
+ok   TmsClient has opt_out
+ok   TmsClient has register_webhook
+ok   TmsClient has create_test_ndr
+ok   TmsError keeps status, code, retryable
+ok   retry: returns the body after two 500s
+ok   retry: exactly three requests
+ok   retry: waits 0.5 then 1.0 when random_fraction is 1.0
+ok   request carries Authorization: Bearer <key>
+ok   request carries Accept: application/json
+ok   give up: raises TmsError
+ok   give up: retryable is True and status is 500
+ok   give up: exactly five requests
+ok   give up: waits 0.5, 1, 2, 4 and none after the last attempt
+ok   422: raises TmsError with status 422 and code SUNDAY
+ok   422: retryable is False
+ok   422: one request and no waiting
+ok   429: succeeds on the next try
+ok   429: waits for Retry-After (8 seconds)
+ok   429 without Retry-After: waits 2 seconds
+ok   log: one line per attempt on logger 'tms'
+ok   log: never contains the API key
+ok   log: never contains request or response bodies
+ok   write without a key (None) raises ValueError
+ok   write without a key ('') raises ValueError
+ok   request(): a shipment POST without a key raises ValueError
+ok   write without a key sends nothing
+ok   lost response: the write returns the stored answer
+ok   lost response: both tries carry the same Idempotency-Key
+ok   reattempt: POST /v1/shipments/A1/reattempt
+ok   reattempt: body is date, slot, note
+ok   reattempt: Content-Type is application/json
+ok   verify read: a landed write returns the shipment
+ok   verify read: five POSTs, then one GET of the shipment
+ok   verify read: a write that did not land raises a retryable TmsError
+ok   a 409 on a write is raised as it is, with its code
+ok   a 409 on a write triggers no verify read
+ok   iter_ndr: yields every item in order
+ok   iter_ndr: stops when next_page is null (three requests)
+ok   iter_ndr: asks pages 1, 2, 3 with status=open and per_page=50
+ok   iter_ndr: is low priority by default, on every page
+ok   iter_ndr(max_pages=1): one request, two items
+ok   get_ndr: unknown AWB gives None
+ok   get_ndr: known AWB gives the item
+ok   get_ndr: asks /v1/ndr?awb=Z9
+ok   check_pincode: a 404 becomes valid False, serviceable False
+ok   check_pincode: a normal answer is returned as it is
+ok   check_pincode: asks /v1/pincodes/600020
+ok   update_address without city: body has no city
+ok   update_address with city: body has the city
+ok   update_address: POST /v1/shipments/A1/address
+ok   set_prepaid: POST .../payment-mode {mode: prepaid}
+ok   confirm_rto: POST .../rto {reason}
+ok   opt_out: POST .../opt-out with an empty JSON object
+ok   every shipment write carries its Idempotency-Key
+ok   create_test_ndr: POST /v1/sandbox/ndr
+ok   register_webhook: POST /v1/webhooks {url}
+ok   get_shipment: the AWB is URL-quoted
+ok   the limiter is asked once per request, at normal priority
+ok   the limiter is asked before every attempt, retries included
+ok   timeout: the call is retried and then succeeds
+ok   timeout: two requests were sent
+ok   connection refused: TmsError with retryable True and status None
+ok   connection refused: three attempts mean two waits
+ok   limiter: five calls pass without waiting
+ok   limiter: the sixth call waits about 60 seconds and returns the wait
+ok   limiter: sliding window, the sixth call waits until the oldest call is 60 seconds old (19 s)
+ok   limiter: sliding window, the next call waits for the next oldest (10 s)
+ok   limiter: a normal call still passes when 3 of 5 are used
+ok   limiter: a low-priority call waits once limit minus reserve is used
+ok   limiter: a normal call right after it passes at once
+ok   limiter_for: the same key gives the same limiter
+ok   limiter_for: another key gives another limiter
+ok   shipment_matches reattempt: same date and slot
+ok   shipment_matches reattempt: other slot
+ok   shipment_matches address: same
+ok   shipment_matches address: other pincode
+ok   shipment_matches prepaid
+ok   shipment_matches rto
+ok   shipment_matches opt_out
+ok   shipment_matches: an empty shipment is False for every kind and never raises
+ok   shipment_matches address: the same city matches
+ok   shipment_matches address: another city does not match
+ok   shipment_matches address: a city of None is not compared
+ok   verify read: a city-only change that did not land is not reported as done
+ok   an Idempotency-Key like 'bad key' raises ValueError
+ok   an Idempotency-Key like 'line\nbreak' raises ValueError
+ok   an Idempotency-Key like 'कुंजी' raises ValueError
+ok   an Idempotency-Key like 'xxxxxxxxxxxx' raises ValueError
+ok   a bad Idempotency-Key sends nothing
+ok   a key made of letters, digits and . _ : - is accepted
+ok   429: Retry-After is capped at 30 seconds
+ok   FakeTms.API_KEY is 'test-key'
+ok   fake: start() returns a http://127.0.0.1:<port> URL
+ok   fake: page 1 has 50 items, per_page capped at 50, next_page 2
+ok   fake: page 3 has 20 items and next_page null
+ok   fake: status=closed is empty
+ok   fake: a wrong key gives 401 UNAUTHORIZED
+ok   fake: ?awb= for an unknown AWB gives 200 and an empty list
+ok   fake: ?awb= gives that one item
+ok   fake: a fresh shipment has status NDR, one DELIVERY_FAILED event, no next attempt
+ok   fake: an unknown shipment gives 404 NOT_FOUND
+ok   fake: pincode 40002 is not valid
+ok   fake: pincode 999999 is valid but not serviceable
+ok   fake: pincode 600020 is serviceable
+ok   fake: pincode abcdef gives 404
+ok   fake: a re-attempt sets REATTEMPT_SCHEDULED and next_attempt
+ok   fake: the write answer has the seven documented fields
+ok   fake: a replayed key returns the first answer, even with another body
+ok   fake: a replayed key adds no second timeline event
+ok   fake: a new key books again (two events)
+ok   fake: the event detail is '<date> <slot>: <note>'
+ok   fake: re-attempt Sunday gives 422 SUNDAY
+ok   fake: re-attempt 4 days ahead gives 422 BAD_DATE
+ok   fake: re-attempt yesterday gives 422 BAD_DATE
+ok   fake: re-attempt bad slot gives 422 BAD_SLOT
+ok   fake: address with an unserved pincode gives 422 NOT_SERVICEABLE
+ok   fake: address with 5 digits gives 422 BAD_PINCODE
+ok   fake: address without city keeps the old city
+ok   fake: address adds an ADDRESS_UPDATED event
+ok   fake: prepaid sets PREPAID_PENDING and a payment link
+ok   fake: prepaid adds a PAYMENT_LINK_SENT event
+ok   fake: another payment mode gives 422 BAD_MODE
+ok   fake: rto sets RTO_CONFIRMED
+ok   fake: opt-out sets opted_out
+ok   fake: a re-attempt after opt-out gives 409 OPTED_OUT
+ok   fake: a second opt-out still gives 200
+ok   fake: a lost response answers 500 INTERNAL
+ok   fake: a lost response was still applied
+ok   fake: replaying the lost write gives 200 and still one event
+ok   fake: fail_next(2) gives 500, 500, then 200
+ok   fake: a failed write is not applied
+ok   fake: rate_limit_next gives 429 RATE_LIMITED with Retry-After: 8
+ok   fake: sandbox ndr answers 201 with a DLVS AWB and the given language
+ok   fake: the new NDR has a shipment
+ok   fake: webhooks answers 201 with the url
+ok   fake: an unknown path gives 404 NOT_FOUND
+ok   fake: requests records method, path and idempotency_key
+ok   fake: a shipment read has no payment_link before prepaid
+ok   fake: a shipment read has the payment_link after prepaid
+ok   fake: the NDR stays open after a prepaid switch
+ok   fake: ?awb= answers per_page 1, total 1 and an item with status open
+ok   fake: ?awb= for an unknown AWB answers per_page 1 and total 0
+ok   fake: a first write has no Idempotent-Replay header
+ok   fake: a replayed write has Idempotent-Replay: true
+ok   fake: the NDR is closed after a re-attempt is booked
+ok   fake: a closed NDR leaves the open list and joins the closed list
+ok   fake: items in the paged lists have no status field
+ok   fake: the NDR is closed after RTO
+ok   fake: the NDR stays open after an address change
+ok   fake: the NDR stays open after an opt-out
+ok   unit tests: the run passes
+ok   unit tests: at least 14 tests
+ok   unit tests: the run takes under 20 seconds
+
+CHECK: PASS
